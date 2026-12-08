@@ -280,65 +280,133 @@
 
         <!-- 上部ラベル -->
         <div class="w-full flex items-center justify-between text-xs text-slate-400 font-semibold mb-1 z-10">
-          <span class="tracking-widest uppercase text-cyan-400/90">SPEEDOMETER</span>
+          <span class="tracking-widest uppercase text-cyan-400/90">SPEEDOMETER &amp; CLOCK</span>
           <span id="gps-accuracy" class="font-mono text-[11px] text-slate-400">GPS精度: --</span>
         </div>
 
-        <!-- SVG 半円ゲージ + デジタル速度表示 -->
-        <div id="speed-gauge-wrap" class="relative w-full max-w-[340px] aspect-[1.65/1] flex items-end justify-center z-10 transition-all duration-300">
-          <svg viewBox="0 0 260 150" class="w-full h-full overflow-visible">
-            <!-- 背景トラック -->
-            <path d="M 20 135 A 110 110 0 0 1 240 135" fill="none" stroke="#161e2e" stroke-width="16" stroke-linecap="round" />
-            <!-- 目盛りテキスト -->
-            <text x="16" y="148" fill="#475569" font-size="9" font-family="JetBrains Mono" text-anchor="middle">0</text>
-            <text x="52" y="52" fill="#475569" font-size="9" font-family="JetBrains Mono" text-anchor="middle">40</text>
-            <text x="130" y="16" fill="#475569" font-size="9" font-family="JetBrains Mono" text-anchor="middle">80</text>
-            <text x="208" y="52" fill="#475569" font-size="9" font-family="JetBrains Mono" text-anchor="middle">120</text>
-            <text x="244" y="148" fill="#475569" font-size="9" font-family="JetBrains Mono" text-anchor="middle">160</text>
-            <!-- 速度連動アーク（全長約345.57） -->
-            <path id="speed-arc" d="M 20 135 A 110 110 0 0 1 240 135" fill="none" stroke="#06b6d4" stroke-width="16" stroke-linecap="round" stroke-dasharray="345.58" stroke-dashoffset="345.58" style="filter: drop-shadow(0 0 8px rgba(6,182,212,0.55));" />
-          </svg>
+        <!-- スピードメーター + アナログ時計・日付/デジタル時計 -->
+        <div class="w-full flex flex-wrap xl:flex-nowrap items-center justify-center gap-4 sm:gap-5 z-10">
+          <!-- SVG 半円ゲージ + デジタル速度表示 -->
+          <div id="speed-gauge-wrap" class="relative flex-1 min-w-[210px] max-w-[260px] sm:max-w-[290px] aspect-[1.65/1] flex items-end justify-center transition-all duration-300">
+            <svg viewBox="0 0 260 150" class="w-full h-full overflow-visible">
+              <!-- 背景トラック -->
+              <path d="M 20 135 A 110 110 0 0 1 240 135" fill="none" stroke="#161e2e" stroke-width="16" stroke-linecap="round" />
+              <!-- 目盛りテキスト -->
+              <text x="16" y="148" fill="#475569" font-size="9" font-family="JetBrains Mono" text-anchor="middle">0</text>
+              <text x="52" y="52" fill="#475569" font-size="9" font-family="JetBrains Mono" text-anchor="middle">40</text>
+              <text x="130" y="16" fill="#475569" font-size="9" font-family="JetBrains Mono" text-anchor="middle">80</text>
+              <text x="208" y="52" fill="#475569" font-size="9" font-family="JetBrains Mono" text-anchor="middle">120</text>
+              <text x="244" y="148" fill="#475569" font-size="9" font-family="JetBrains Mono" text-anchor="middle">160</text>
+              <!-- 速度連動アーク（全長約345.57） -->
+              <path id="speed-arc" d="M 20 135 A 110 110 0 0 1 240 135" fill="none" stroke="#f8fafc" stroke-width="16" stroke-linecap="round" stroke-dasharray="345.58" stroke-dashoffset="345.58" style="filter: drop-shadow(0 0 8px rgba(248,250,252,0.5));" />
+            </svg>
 
-          <!-- 中央の特大デジタル速度 -->
-          <div class="absolute bottom-1 flex flex-col items-center">
-            <div id="speed-value" class="font-mono font-extrabold text-7xl sm:text-8xl leading-none tracking-tight text-white tabular-nums drop-shadow-[0_0_18px_rgba(6,182,212,0.25)] transition-all duration-300">
-              0
+            <!-- 中央の特大デジタル速度 -->
+            <div class="absolute bottom-1 flex flex-col items-center">
+              <div id="speed-value" class="font-mono font-extrabold text-6xl sm:text-7xl leading-none tracking-tight text-white tabular-nums drop-shadow-[0_0_18px_rgba(6,182,212,0.25)] transition-all duration-300">
+                0
+              </div>
+              <div class="text-xs sm:text-sm font-mono font-bold tracking-widest text-cyan-400 mt-1">km/h</div>
             </div>
-            <div class="text-sm sm:text-base font-mono font-bold tracking-widest text-cyan-400 mt-1">km/h</div>
+          </div>
+
+          <!-- アナログ時計（左）＋ 日付・デジタル時計（右） -->
+          <div id="analog-clock-wrap" class="shrink-0 flex items-center justify-center gap-3 sm:gap-4 transition-all duration-300">
+            <!-- アナログ時計の文字盤（拡大） -->
+            <div id="analog-clock-dial" class="relative w-36 sm:w-44 aspect-square rounded-full bg-black/60 border border-slate-800 shadow-[inset_0_0_20px_rgba(6,182,212,0.14),0_0_16px_rgba(0,0,0,0.65)] p-1 transition-all duration-300">
+              <svg viewBox="0 0 120 120" class="w-full h-full" aria-label="アナログ時計">
+                <!-- 外周リング -->
+                <circle cx="60" cy="60" r="56" fill="#070a10" stroke="#1e293b" stroke-width="2" />
+                <circle cx="60" cy="60" r="52" fill="none" stroke="#06b6d4" stroke-opacity="0.22" stroke-width="1" />
+
+                <!-- 12時間目盛り（12・3・6・9時を強調） -->
+                <g stroke-linecap="round">
+                  <line x1="60" y1="9" x2="60" y2="19" stroke="#22d3ee" stroke-width="2.8" />
+                  <line x1="60" y1="9" x2="60" y2="15.5" stroke="#64748b" stroke-width="1.6" transform="rotate(30 60 60)" />
+                  <line x1="60" y1="9" x2="60" y2="15.5" stroke="#64748b" stroke-width="1.6" transform="rotate(60 60 60)" />
+                  <line x1="60" y1="9" x2="60" y2="19" stroke="#22d3ee" stroke-width="2.8" transform="rotate(90 60 60)" />
+                  <line x1="60" y1="9" x2="60" y2="15.5" stroke="#64748b" stroke-width="1.6" transform="rotate(120 60 60)" />
+                  <line x1="60" y1="9" x2="60" y2="15.5" stroke="#64748b" stroke-width="1.6" transform="rotate(150 60 60)" />
+                  <line x1="60" y1="9" x2="60" y2="19" stroke="#22d3ee" stroke-width="2.8" transform="rotate(180 60 60)" />
+                  <line x1="60" y1="9" x2="60" y2="15.5" stroke="#64748b" stroke-width="1.6" transform="rotate(210 60 60)" />
+                  <line x1="60" y1="9" x2="60" y2="15.5" stroke="#64748b" stroke-width="1.6" transform="rotate(240 60 60)" />
+                  <line x1="60" y1="9" x2="60" y2="19" stroke="#22d3ee" stroke-width="2.8" transform="rotate(270 60 60)" />
+                  <line x1="60" y1="9" x2="60" y2="15.5" stroke="#64748b" stroke-width="1.6" transform="rotate(300 60 60)" />
+                  <line x1="60" y1="9" x2="60" y2="15.5" stroke="#64748b" stroke-width="1.6" transform="rotate(330 60 60)" />
+                </g>
+
+                <!-- 12・3・6・9 数字 -->
+                <text x="60" y="31" fill="#e2e8f0" font-size="11" font-family="JetBrains Mono" font-weight="700" text-anchor="middle">12</text>
+                <text x="94" y="64" fill="#e2e8f0" font-size="11" font-family="JetBrains Mono" font-weight="700" text-anchor="middle">3</text>
+                <text x="60" y="97" fill="#e2e8f0" font-size="11" font-family="JetBrains Mono" font-weight="700" text-anchor="middle">6</text>
+                <text x="26" y="64" fill="#e2e8f0" font-size="11" font-family="JetBrains Mono" font-weight="700" text-anchor="middle">9</text>
+
+                <!-- 時針 -->
+                <line id="clock-hour-hand" x1="60" y1="64" x2="60" y2="33" stroke="#f8fafc" stroke-width="3.8" stroke-linecap="round" />
+                <!-- 分針 -->
+                <line id="clock-minute-hand" x1="60" y1="65" x2="60" y2="20" stroke="#22d3ee" stroke-width="2.6" stroke-linecap="round" style="filter: drop-shadow(0 0 3px rgba(34,211,238,0.6));" />
+                <!-- 秒針 -->
+                <line id="clock-second-hand" x1="60" y1="70" x2="60" y2="15" stroke="#f59e0b" stroke-width="1.3" stroke-linecap="round" />
+
+                <!-- 中心ピボット -->
+                <circle cx="60" cy="60" r="3.8" fill="#f8fafc" stroke="#06b6d4" stroke-width="1.5" />
+              </svg>
+            </div>
+
+            <!-- アナログ時計の右側：日付（上）＋ デジタル時計（下） -->
+            <div class="flex flex-col justify-center gap-2 min-w-[104px] sm:min-w-[120px]">
+              <!-- 上段：日付 -->
+              <div class="rounded-2xl bg-black/50 border border-slate-800/90 px-3 py-2 flex flex-col items-start">
+                <span class="text-[10px] font-mono font-bold tracking-widest text-cyan-400/80 uppercase">DATE</span>
+                <div id="clock-date-year" class="font-mono text-[11px] text-slate-400 tabular-nums leading-tight mt-0.5">----</div>
+                <div id="clock-date-md" class="font-mono text-base sm:text-lg font-extrabold text-slate-100 tabular-nums leading-tight">
+                  --/-- <span id="clock-date-day" class="text-xs sm:text-sm text-cyan-300">(-)</span>
+                </div>
+              </div>
+
+              <!-- 下段：デジタル時計 -->
+              <div class="rounded-2xl bg-black/50 border border-slate-800/90 px-3 py-2 flex flex-col items-start">
+                <span class="text-[10px] font-mono font-bold tracking-widest text-cyan-400/80 uppercase">TIME</span>
+                <div class="flex items-baseline gap-1 mt-0.5">
+                  <span id="clock-digital-time" class="font-mono text-2xl sm:text-3xl font-extrabold text-white tabular-nums leading-none tracking-tight">--:--</span>
+                  <span id="clock-digital-sec" class="font-mono text-xs sm:text-sm font-bold text-amber-400 tabular-nums leading-none">--</span>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
-        <!-- 補助情報バー（方位 / 最高速度 / トリップ距離） -->
-        <div class="w-full grid grid-cols-3 gap-2 sm:gap-3 mt-4 pt-4 border-t border-hud-border/80 z-10">
-          <!-- 方位（コンパス） -->
-          <div class="rounded-2xl bg-black/50 border border-slate-800/80 p-2.5 flex flex-col items-center justify-center">
-            <span class="text-[10px] sm:text-xs text-slate-400 font-semibold">方位</span>
+        <!-- サブ情報バー（進行方位・最高速度・トリップ距離） -->
+        <div class="w-full grid grid-cols-3 gap-2 mt-4 pt-3.5 border-t border-slate-800/80 z-10">
+          <!-- 進行方位 -->
+          <div class="rounded-2xl bg-black/40 border border-slate-800/80 px-2.5 py-2 flex flex-col items-center justify-center">
+            <span class="text-[10px] font-semibold tracking-wider text-slate-400">進行方位</span>
             <div class="flex items-baseline gap-1 mt-0.5">
-              <span id="heading-cardinal" class="font-mono font-extrabold text-lg sm:text-xl text-cyan-300">--</span>
-              <span id="heading-deg" class="font-mono text-xs text-slate-400 tabular-nums">--°</span>
+              <span id="heading-cardinal" class="text-sm sm:text-base font-bold text-cyan-300">--</span>
+              <span id="heading-deg" class="font-mono text-[11px] text-slate-400 tabular-nums">--°</span>
             </div>
           </div>
 
           <!-- 最高速度 -->
-          <div class="rounded-2xl bg-black/50 border border-slate-800/80 p-2.5 flex flex-col items-center justify-center">
-            <span class="text-[10px] sm:text-xs text-slate-400 font-semibold">最高速度</span>
+          <div class="rounded-2xl bg-black/40 border border-slate-800/80 px-2.5 py-2 flex flex-col items-center justify-center">
+            <span class="text-[10px] font-semibold tracking-wider text-slate-400">最高速度</span>
             <div class="flex items-baseline gap-1 mt-0.5">
-              <span id="max-speed" class="font-mono font-extrabold text-lg sm:text-xl text-amber-400 tabular-nums">0</span>
-              <span class="font-mono text-[11px] text-slate-400">km/h</span>
+              <span id="max-speed" class="font-mono text-sm sm:text-base font-extrabold text-amber-300 tabular-nums">0</span>
+              <span class="font-mono text-[10px] text-slate-400">km/h</span>
             </div>
           </div>
 
-          <!-- トリップ距離（リセットボタン付き） -->
-          <div class="rounded-2xl bg-black/50 border border-slate-800/80 p-2.5 flex flex-col items-center justify-center relative">
+          <!-- トリップ距離 & リセット -->
+          <div class="rounded-2xl bg-black/40 border border-slate-800/80 px-2.5 py-2 flex flex-col items-center justify-center">
             <div class="flex items-center gap-1.5">
-              <span class="text-[10px] sm:text-xs text-slate-400 font-semibold">トリップ</span>
-              <button id="btn-reset-trip" type="button" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 active:scale-95 transition" title="トリップと最高速度をリセット">
+              <span class="text-[10px] font-semibold tracking-wider text-slate-400">トリップ</span>
+              <button id="btn-reset-trip" type="button" class="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 active:scale-95 transition" title="トリップと最高速度をリセット">
                 リセット
               </button>
             </div>
             <div class="flex items-baseline gap-1 mt-0.5">
-              <span id="trip-distance" class="font-mono font-extrabold text-lg sm:text-xl text-emerald-400 tabular-nums">0.0</span>
-              <span class="font-mono text-[11px] text-slate-400">km</span>
+              <span id="trip-distance" class="font-mono text-sm sm:text-base font-extrabold text-emerald-300 tabular-nums">0.0</span>
+              <span class="font-mono text-[10px] text-slate-400">km</span>
             </div>
           </div>
         </div>
@@ -546,6 +614,15 @@
         rightCol: document.getElementById('right-col'),
         speedPanel: document.getElementById('speed-panel'),
         speedGaugeWrap: document.getElementById('speed-gauge-wrap'),
+        analogClockWrap: document.getElementById('analog-clock-wrap'),
+        analogClockDial: document.getElementById('analog-clock-dial'),
+        clockHourHand: document.getElementById('clock-hour-hand'),
+        clockMinuteHand: document.getElementById('clock-minute-hand'),
+        clockSecondHand: document.getElementById('clock-second-hand'),
+        clockDateYear: document.getElementById('clock-date-year'),
+        clockDateMd: document.getElementById('clock-date-md'),
+        clockDigitalTime: document.getElementById('clock-digital-time'),
+        clockDigitalSec: document.getElementById('clock-digital-sec'),
         altitudePanel: document.getElementById('altitude-panel'),
         locationPanel: document.getElementById('location-panel'),
         mapPanel: document.getElementById('map-panel'),
@@ -976,9 +1053,13 @@
           el.leftCol.className = 'lg:col-span-6 flex flex-col gap-3 sm:gap-4';
           el.rightCol.className = 'lg:col-span-6 flex flex-col gap-3 sm:gap-4';
           el.speedPanel.classList.remove('flex-1', 'py-8');
-          el.speedGaugeWrap.classList.remove('max-w-[440px]');
-          el.speedGaugeWrap.classList.add('max-w-[340px]');
-          el.speedValue.className = 'font-mono font-extrabold text-7xl sm:text-8xl leading-none tracking-tight text-white tabular-nums drop-shadow-[0_0_18px_rgba(6,182,212,0.25)] transition-all duration-300';
+          el.speedGaugeWrap.classList.remove('max-w-[340px]', 'sm:max-w-[380px]');
+          el.speedGaugeWrap.classList.add('max-w-[260px]', 'sm:max-w-[290px]');
+          if (el.analogClockDial) {
+            el.analogClockDial.classList.remove('w-44', 'sm:w-52');
+            el.analogClockDial.classList.add('w-36', 'sm:w-44');
+          }
+          el.speedValue.className = 'font-mono font-extrabold text-6xl sm:text-7xl leading-none tracking-tight text-white tabular-nums drop-shadow-[0_0_18px_rgba(6,182,212,0.25)] transition-all duration-300';
           el.altitudeValue.className = 'font-mono font-extrabold text-5xl sm:text-6xl text-emerald-400 tabular-nums leading-none transition-all duration-300';
           el.locationPanel.classList.remove('flex-1', 'flex', 'flex-col', 'justify-center', 'p-5', 'sm:p-7');
           el.locationPanel.classList.add('p-4', 'sm:p-5');
@@ -1006,9 +1087,13 @@
           el.leftCol.className = 'lg:col-span-7 flex flex-col gap-3 sm:gap-4';
           el.rightCol.className = 'lg:col-span-5 flex flex-col gap-3 sm:gap-4';
           el.speedPanel.classList.add('flex-1', 'py-8');
-          el.speedGaugeWrap.classList.remove('max-w-[340px]');
-          el.speedGaugeWrap.classList.add('max-w-[440px]');
-          el.speedValue.className = 'font-mono font-extrabold text-8xl sm:text-9xl leading-none tracking-tight text-white tabular-nums drop-shadow-[0_0_24px_rgba(6,182,212,0.35)] transition-all duration-300';
+          el.speedGaugeWrap.classList.remove('max-w-[260px]', 'sm:max-w-[290px]');
+          el.speedGaugeWrap.classList.add('max-w-[340px]', 'sm:max-w-[380px]');
+          if (el.analogClockDial) {
+            el.analogClockDial.classList.remove('w-36', 'sm:w-44');
+            el.analogClockDial.classList.add('w-44', 'sm:w-52');
+          }
+          el.speedValue.className = 'font-mono font-extrabold text-7xl sm:text-8xl leading-none tracking-tight text-white tabular-nums drop-shadow-[0_0_24px_rgba(6,182,212,0.35)] transition-all duration-300';
           el.altitudeValue.className = 'font-mono font-extrabold text-6xl sm:text-7xl text-emerald-400 tabular-nums leading-none transition-all duration-300';
           el.locationPanel.classList.remove('p-4', 'sm:p-5');
           el.locationPanel.classList.add('flex-1', 'flex', 'flex-col', 'justify-center', 'p-5', 'sm:p-7');
@@ -1027,6 +1112,52 @@
         } catch (e) {}
         applyMapVisibility(initialVisible, { save: false, notify: false });
       })();
+
+      // ==========================================
+      // 5.5. アナログ時計・日付・デジタル時計のリアルタイム更新
+      // ==========================================
+      const WEEKDAYS_JA = ['日', '月', '火', '水', '木', '金', '土'];
+
+      function updateAnalogClock() {
+        const now = new Date();
+        const year = now.getFullYear();
+        const month = now.getMonth() + 1;
+        const day = now.getDate();
+        const weekday = WEEKDAYS_JA[now.getDay()];
+        const hours = now.getHours();
+        const minutes = now.getMinutes();
+        const seconds = now.getSeconds();
+        const pad = (n) => String(n).padStart(2, '0');
+
+        const hourDeg = ((hours % 12) + minutes / 60) * 30;
+        const minuteDeg = (minutes + seconds / 60) * 6;
+        const secondDeg = seconds * 6;
+
+        if (el.clockHourHand) {
+          el.clockHourHand.setAttribute('transform', `rotate(${hourDeg.toFixed(2)} 60 60)`);
+        }
+        if (el.clockMinuteHand) {
+          el.clockMinuteHand.setAttribute('transform', `rotate(${minuteDeg.toFixed(2)} 60 60)`);
+        }
+        if (el.clockSecondHand) {
+          el.clockSecondHand.setAttribute('transform', `rotate(${secondDeg.toFixed(2)} 60 60)`);
+        }
+        if (el.clockDateYear) {
+          el.clockDateYear.textContent = `${year}`;
+        }
+        if (el.clockDateMd) {
+          el.clockDateMd.innerHTML = `${pad(month)}/${pad(day)} <span class="text-xs sm:text-sm text-cyan-300">(${weekday})</span>`;
+        }
+        if (el.clockDigitalTime) {
+          el.clockDigitalTime.textContent = `${pad(hours)}:${pad(minutes)}`;
+        }
+        if (el.clockDigitalSec) {
+          el.clockDigitalSec.textContent = pad(seconds);
+        }
+      }
+
+      updateAnalogClock();
+      setInterval(updateAnalogClock, 250);
 
       // ==========================================
       // 6. ダッシュボードUI更新関数
@@ -1058,186 +1189,191 @@
 
         if (clamped > state.maxSpeedKmh) {
           state.maxSpeedKmh = clamped;
-          el.maxSpeed.textContent = clamped;
+          if (el.maxSpeed) el.maxSpeed.textContent = clamped;
         }
 
         // SVG半円アーク（0〜160 km/h、全長345.58）
-        const maxGauge = 160;
-        const arcLen = 345.58;
-        const ratio = Math.min(clamped / maxGauge, 1);
-        el.speedArc.style.strokeDashoffset = (arcLen * (1 - ratio)).toFixed(2);
+        const maxScale = 160;
+        const totalLen = 345.58;
+        const ratio = Math.min(clamped / maxScale, 1);
+        el.speedArc.style.strokeDashoffset = (totalLen * (1 - ratio)).toFixed(2);
 
-        // 速度域に応じてアークの色を変化
-        let strokeColor = '#06b6d4';
-        let glowColor = 'rgba(6,182,212,0.55)';
+        // 速度域に応じたカラー変化（〜30:白 / 30-50:水色 / 50-80:オレンジ / 80-100:ピンク / 100〜:赤）
         if (clamped >= 100) {
-          strokeColor = '#f43f5e';
-          glowColor = 'rgba(244,63,94,0.6)';
-        } else if (clamped >= 60) {
-          strokeColor = '#f59e0b';
-          glowColor = 'rgba(245,158,11,0.55)';
+          el.speedArc.setAttribute('stroke', '#ef4444');
+          el.speedArc.style.filter = 'drop-shadow(0 0 10px rgba(239,68,68,0.65))';
+        } else if (clamped >= 80) {
+          el.speedArc.setAttribute('stroke', '#f472b6');
+          el.speedArc.style.filter = 'drop-shadow(0 0 10px rgba(244,114,182,0.65))';
+        } else if (clamped >= 50) {
+          el.speedArc.setAttribute('stroke', '#f97316');
+          el.speedArc.style.filter = 'drop-shadow(0 0 9px rgba(249,115,22,0.6))';
+        } else if (clamped >= 30) {
+          el.speedArc.setAttribute('stroke', '#38bdf8');
+          el.speedArc.style.filter = 'drop-shadow(0 0 9px rgba(56,189,248,0.6))';
+        } else {
+          el.speedArc.setAttribute('stroke', '#f8fafc');
+          el.speedArc.style.filter = 'drop-shadow(0 0 8px rgba(248,250,252,0.5))';
         }
-        el.speedArc.setAttribute('stroke', strokeColor);
-        el.speedArc.style.filter = `drop-shadow(0 0 8px ${glowColor})`;
       }
 
-      /** 標高表示（国土地理院API優先 / GPS高度フォールバック）を更新 */
+      /** 標高表示を更新（国土地理院優先 / GPSフォールバック） */
       function updateAltitudeUI() {
-        el.gpsAltRaw.textContent = state.latestGpsAlt !== null ? `${Math.round(state.latestGpsAlt)} m` : '-- m';
-        el.gpsAltAcc.textContent = state.latestGpsAltAcc !== null ? `±${Math.round(state.latestGpsAltAcc)} m` : '±-- m';
-        el.gsiAltRaw.textContent = state.latestGsiAlt !== null ? `${Math.round(state.latestGsiAlt)} m` : '-- m';
+        el.gpsAltRaw.textContent = state.latestGpsAlt !== null
+          ? `${Math.round(state.latestGpsAlt)} m`
+          : '-- m';
+        el.gpsAltAcc.textContent = state.latestGpsAltAcc !== null
+          ? `±${Math.round(state.latestGpsAltAcc)} m`
+          : '±-- m';
+        el.gsiAltRaw.textContent = state.latestGsiAlt !== null
+          ? `${Math.round(state.latestGsiAlt)} m`
+          : '-- m';
 
         if (state.altMode === 'auto' && state.latestGsiAlt !== null) {
           el.altitudeValue.textContent = Math.round(state.latestGsiAlt);
-          el.altSourceBadge.textContent = '国土地理院API';
-          el.altSourceBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+          el.altSourceBadge.textContent = state.mode === 'demo' ? 'デモ標高' : '国土地理院';
+          el.altSourceBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
         } else if (state.latestGpsAlt !== null) {
           el.altitudeValue.textContent = Math.round(state.latestGpsAlt);
-          el.altSourceBadge.textContent = state.mode === 'demo' ? 'デモ高度' : 'GPS高度';
+          el.altSourceBadge.textContent = 'GPS高度';
           el.altSourceBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30';
         } else {
           el.altitudeValue.textContent = '--';
-          el.altSourceBadge.textContent = '取得待機中';
+          el.altSourceBadge.textContent = 'GPS待機中';
           el.altSourceBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700';
         }
       }
 
-      /** 国土地理院 標高API（無料・APIキー不要）から正確な標高を取得 */
-      async function fetchGsiElevation(lat, lon) {
+      /** 国土地理院 標高APIから正確な標高を取得（APIキー不要） */
+      async function fetchGsiElevation(lat, lon, force = false) {
         const now = Date.now();
-        if (state.lastGsiLat !== null) {
-          const distM = calcDistanceKm(state.lastGsiLat, state.lastGsiLon, lat, lon) * 1000;
-          if ((now - state.lastGsiTime < 10000) && distM < 50) {
-            return;
-          }
+        if (!force && state.lastGsiTime > 0) {
+          const elapsed = now - state.lastGsiTime;
+          const movedKm = (state.lastGsiLat !== null && state.lastGsiLon !== null)
+            ? calcDistanceKm(state.lastGsiLat, state.lastGsiLon, lat, lon)
+            : 999;
+          if (elapsed < 10000 && movedKm < 0.05) return;
         }
+
         state.lastGsiTime = now;
         state.lastGsiLat = lat;
         state.lastGsiLon = lon;
 
         try {
-          const url = `https://cyberjapandata2.gsi.go.jp/general/dem/scripts/getelevation.php?lon=${lon.toFixed(6)}&lat=${lat.toFixed(6)}&outtype=JSON`;
+          const url = `https://cyberjapandata2.gsi.go.jp/general/dem/scripts/getelevation.php?lon=${encodeURIComponent(lon)}&lat=${encodeURIComponent(lat)}&outtype=JSON`;
           const res = await fetch(url);
-          if (!res.ok) return;
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = await res.json();
-          if (data && data.elevation !== '-----' && !Number.isNaN(Number(data.elevation))) {
-            state.latestGsiAlt = Number(data.elevation);
-            updateAltitudeUI();
+          if (data && data.elevation !== undefined && data.elevation !== '-----') {
+            const val = parseFloat(data.elevation);
+            if (!Number.isNaN(val)) {
+              state.latestGsiAlt = val;
+              updateAltitudeUI();
+            }
           }
         } catch (err) {
-          // 通信エラー時はGPS高度に自動フォールバックするため無視
+          console.warn('国土地理院 標高API取得エラー:', err);
+          // 失敗時は再試行できるようキャッシュをリセット
+          state.lastGsiTime = 0;
         }
       }
 
-      /** 逆ジオコーディングで日本語地名を取得（国土地理院＋OpenStreetMap＋BigDataCloudフォールバック） */
-      async function fetchPlaceName(lat, lon, force = false, fallbackLabel = null) {
+      /** 現在地の住所・地名を取得（国土地理院 + Nominatim + BigDataCloudフォールバック） */
+      async function fetchPlaceName(lat, lon, force = false) {
         const now = Date.now();
-        if (!force && state.lastGeocodeLat !== null) {
-          const distM = calcDistanceKm(state.lastGeocodeLat, state.lastGeocodeLon, lat, lon) * 1000;
-          if ((now - state.lastGeocodeTime < 8000) && distM < 80) {
-            return;
-          }
+        if (!force && state.lastGeocodeTime > 0) {
+          const elapsed = now - state.lastGeocodeTime;
+          const movedKm = (state.lastGeocodeLat !== null && state.lastGeocodeLon !== null)
+            ? calcDistanceKm(state.lastGeocodeLat, state.lastGeocodeLon, lat, lon)
+            : 999;
+          if (elapsed < 15000 && movedKm < 0.15) return;
         }
 
+        state.lastGeocodeTime = now;
+        state.lastGeocodeLat = lat;
+        state.lastGeocodeLon = lon;
         const reqId = ++state.placeRequestId;
-        el.refreshIcon.classList.add('animate-spin');
-        if (force) {
-          el.placeUpdatedAt.textContent = '住所取得中...';
-        }
 
-        // 1. 国土地理院 逆ジオコーディング（日本国内の正確な町名・大字を取得）
-        const gsiPromise = fetch(
-          `https://mreversegeocoder.gsi.go.jp/reverse-geocoder/LonLatToAddress?lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`
-        ).then((res) => (res.ok ? res.json() : null)).catch(() => null);
-
-        // 2. OpenStreetMap Nominatim（zoom=18 で詳細住所を取得）
-        const nomPromise = fetch(
-          `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}&zoom=18&addressdetails=1&accept-language=ja`,
-          { headers: { 'Accept': 'application/json' } }
-        ).then((res) => (res.ok ? res.json() : null)).catch(() => null);
+        if (el.refreshIcon) el.refreshIcon.classList.add('animate-spin');
 
         try {
-          const [gsiData, nomData] = await Promise.all([gsiPromise, nomPromise]);
-          if (reqId !== state.placeRequestId) return; // より新しいリクエストがあれば破棄
-
-          let pref = '';
-          let city = '';
-          let area = '';
-
-          if (nomData && nomData.address) {
-            const addr = nomData.address;
-            pref = addr.province || addr.state || '';
-            const mainCity = addr.city || addr.town || addr.village || addr.county || '';
-            const ward = addr.city_district || '';
-            city = ward && mainCity && !mainCity.includes(ward) ? `${mainCity}${ward}` : (mainCity || ward);
-            area = addr.quarter || addr.neighbourhood || addr.suburb || addr.hamlet || '';
+          // 1. 国土地理院 逆ジオコーディング（正確な町名・大字）
+          let gsiTown = '';
+          try {
+            const gsiRes = await fetch(`https://mreversegeocoder.gsi.go.jp/reverse-geocoder/LonLatToAddress?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`);
+            if (gsiRes.ok) {
+              const gsiJson = await gsiRes.json();
+              if (gsiJson && gsiJson.results && gsiJson.results.lv01Nm) {
+                gsiTown = gsiJson.results.lv01Nm;
+              }
+            }
+          } catch (e) {
+            console.warn('国土地理院 逆ジオコーディング取得失敗:', e);
           }
 
-          // Nominatimが失敗・空の場合はBigDataCloud（無料・APIキー不要）で都道府県・市区町村を補完
-          if (!pref && !city) {
+          // 2. OpenStreetMap Nominatim（都道府県・市区町村）
+          let prefCity = '';
+          let osmSub = '';
+          try {
+            const nomUrl = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&accept-language=ja&zoom=18`;
+            const nomRes = await fetch(nomUrl);
+            if (nomRes.ok) {
+              const nomData = await nomRes.json();
+              const addr = nomData.address || {};
+              const pref = addr.province || addr.state || '';
+              const city = addr.city || addr.town || addr.village || addr.county || '';
+              const ward = addr.suburb || addr.city_district || '';
+              const road = addr.neighbourhood || addr.quarter || addr.road || '';
+              prefCity = `${pref}${city}${ward && ward !== city ? ward : ''}`;
+              osmSub = road;
+            }
+          } catch (e) {
+            console.warn('Nominatim取得失敗:', e);
+          }
+
+          // 3. フォールバック：BigDataCloud（Nominatim失敗時）
+          if (!prefCity) {
             try {
-              const bdcRes = await fetch(
-                `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat.toFixed(6)}&longitude=${lon.toFixed(6)}&localityLanguage=ja`
-              );
+              const bdcUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&localityLanguage=ja`;
+              const bdcRes = await fetch(bdcUrl);
               if (bdcRes.ok) {
                 const bdc = await bdcRes.json();
-                pref = bdc.principalSubdivision || '';
-                city = bdc.city || bdc.locality || '';
+                const pref = bdc.principalSubdivision || '';
+                const city = bdc.city || bdc.locality || '';
+                prefCity = `${pref}${city}`;
               }
-            } catch (e) {}
+            } catch (e) {
+              console.warn('BigDataCloud取得失敗:', e);
+            }
           }
 
           if (reqId !== state.placeRequestId) return;
 
-          // 国土地理院の町名・大字（lv01Nm）が取得できた場合はそちらを優先（日本国内で最も正確）
-          const gsiTown = (gsiData && gsiData.results && gsiData.results.lv01Nm && gsiData.results.lv01Nm !== '―')
-            ? gsiData.results.lv01Nm
-            : '';
-          const finalArea = gsiTown || area;
-
-          // 重複を除いて自然な日本語住所に組み立て
-          const parts = [];
-          if (pref) parts.push(pref);
-          if (city && city !== pref) parts.push(city);
-          if (finalArea && finalArea !== city && !city.endsWith(finalArea)) {
-            parts.push(finalArea);
+          let finalPlace = '';
+          let sourceTag = '';
+          if (gsiTown) {
+            finalPlace = prefCity ? `${prefCity} ${gsiTown}` : gsiTown;
+            sourceTag = ' (地理院)';
+          } else if (prefCity) {
+            finalPlace = osmSub ? `${prefCity} ${osmSub}` : prefCity;
           }
-          const formatted = parts.join(' ');
 
-          if (formatted) {
-            state.lastGeocodeTime = Date.now();
-            state.lastGeocodeLat = lat;
-            state.lastGeocodeLon = lon;
-            el.placeName.textContent = formatted;
-            el.placeUpdatedAt.textContent = `更新: ${formatTimeNow()}${gsiTown ? ' (地理院)' : ''}`;
-            if (force) showToast('現在地の住所を更新しました', 'success');
-          } else if (fallbackLabel) {
-            el.placeName.textContent = fallbackLabel;
-            el.placeUpdatedAt.textContent = `デモ更新: ${formatTimeNow()}`;
+          if (finalPlace) {
+            el.placeName.textContent = finalPlace;
+            el.placeUpdatedAt.textContent = `更新: ${formatTimeNow()}${sourceTag}`;
           } else {
-            throw new Error('住所データが空でした');
+            state.lastGeocodeTime = 0;
+            el.placeUpdatedAt.textContent = '地名取得失敗（再試行待機）';
           }
         } catch (err) {
-          if (reqId !== state.placeRequestId) return;
-          // 失敗時はキャッシュをリセットして次回すぐ再試行できるようにする
+          console.warn('地名取得エラー:', err);
           state.lastGeocodeTime = 0;
-          state.lastGeocodeLat = null;
-          state.lastGeocodeLon = null;
-          if (fallbackLabel) {
-            el.placeName.textContent = fallbackLabel;
-            el.placeUpdatedAt.textContent = `デモ更新: ${formatTimeNow()}`;
-          } else if (force) {
-            el.placeUpdatedAt.textContent = '取得失敗';
-            showToast('住所の取得に失敗しました（通信環境を確認してください）', 'warn');
-          }
         } finally {
-          if (reqId === state.placeRequestId) {
-            el.refreshIcon.classList.remove('animate-spin');
-          }
+          if (el.refreshIcon) el.refreshIcon.classList.remove('animate-spin');
         }
       }
 
-      /** 位置データ（GPSまたはデモ）をダッシュボード全体に反映 */
+      /** 位置情報更新の共通ハンドラ（実GPS・デモ走行共通） */
       function handlePositionUpdate({ lat, lon, speedKmh, altitude, altAccuracy, accuracy, heading, demoPlace = null }) {
         // トリップ距離と方位の計算
         let computedHeading = heading;
@@ -1246,7 +1382,7 @@
           // GPSの微細なブレ（2m未満）は積算しない
           if (distKm >= 0.002 && distKm < 5) {
             state.tripDistanceKm += distKm;
-            el.tripDistance.textContent = state.tripDistanceKm.toFixed(1);
+            if (el.tripDistance) el.tripDistance.textContent = state.tripDistanceKm.toFixed(1);
             if (computedHeading === null || computedHeading === undefined || Number.isNaN(computedHeading)) {
               computedHeading = calcBearing(state.lastLat, state.lastLon, lat, lon);
             }
@@ -1266,68 +1402,73 @@
 
         // 方位更新
         if (computedHeading !== null && computedHeading !== undefined && !Number.isNaN(computedHeading)) {
-          el.headingCardinal.textContent = degToCardinal(computedHeading);
-          el.headingDeg.textContent = `${Math.round(computedHeading)}°`;
+          if (el.headingCardinal) el.headingCardinal.textContent = degToCardinal(computedHeading);
+          if (el.headingDeg) el.headingDeg.textContent = `${Math.round(computedHeading)}°`;
           const arrow = document.getElementById('marker-arrow');
           if (arrow) {
             arrow.style.transform = `rotate(${Math.round(computedHeading)}deg)`;
           }
         }
 
-        // 緯度・経度表示（10進法 & コンパスと同じ度・分・秒表記）
+        // 緯度・経度表示（10進法 & コンパスと同じ60進法 DMS）
         el.latLonText.textContent = `LAT: ${lat.toFixed(5)} / LON: ${lon.toFixed(5)}`;
         if (el.latLonDmsText) {
           el.latLonDmsText.textContent = `${formatCoordDms(lat, true)} / ${formatCoordDms(lon, false)}`;
         }
 
         // 標高更新
-        state.latestGpsAlt = altitude !== null && altitude !== undefined ? altitude : null;
-        state.latestGpsAltAcc = altAccuracy !== null && altAccuracy !== undefined ? altAccuracy : null;
-        updateAltitudeUI();
-
-        // 国土地理院API（autoモード時）
-        if (state.altMode === 'auto') {
-          fetchGsiElevation(lat, lon);
+        if (altitude !== null && altitude !== undefined && !Number.isNaN(altitude)) {
+          state.latestGpsAlt = altitude;
         }
+        state.latestGpsAltAcc = (altAccuracy !== null && altAccuracy !== undefined && !Number.isNaN(altAccuracy))
+          ? altAccuracy
+          : null;
 
-        // 地図マーカーと軌跡更新
-        const latLng = [lat, lon];
-        if (vehicleMarker && trackPolyline) {
+        // 地図マーカーと走行軌跡の更新
+        if (map && vehicleMarker && trackPolyline) {
+          const latLng = [lat, lon];
           vehicleMarker.setLatLng(latLng);
           trackPolyline.addLatLng(latLng);
-          // 軌跡が長くなりすぎないよう直近300点に制限
-          const pts = trackPolyline.getLatLngs();
-          if (pts.length > 300) {
-            trackPolyline.setLatLngs(pts.slice(pts.length - 300));
+          if (state.autoFollow && state.mapVisible) {
+            map.panTo(latLng, { animate: true, duration: 0.4 });
           }
         }
 
-        if (map && state.autoFollow && state.mapVisible) {
-          map.panTo(latLng, { animate: true, duration: 0.4 });
-        }
-
-        // 地名更新（デモ時は即座に分かりやすく反映しつつAPIも適宜利用）
         if (demoPlace) {
+          state.latestGsiAlt = altitude;
+          updateAltitudeUI();
           el.placeName.textContent = demoPlace;
           el.placeUpdatedAt.textContent = `デモ更新: ${formatTimeNow()}`;
         } else {
-          fetchPlaceName(lat, lon, false);
+          updateAltitudeUI();
+          if (state.altMode === 'auto') {
+            fetchGsiElevation(lat, lon);
+          }
+          fetchPlaceName(lat, lon);
         }
       }
 
       // ==========================================
-      // 7. GPS計測モード制御
+      // 7. GPS測位 & デモ走行モード制御
       // ==========================================
-      function startGps() {
-        stopDemo();
 
+      function showGuide(title, message) {
+        el.guideTitle.textContent = title;
+        el.guideMessage.textContent = message;
+        el.guideBanner.classList.remove('hidden');
+      }
+
+      function startGps() {
         if (!('geolocation' in navigator)) {
-          showGuide('GPS非対応のブラウザです', 'このブラウザでは位置情報（Geolocation API）が利用できません。「デモ走行」モードで動作をお試しください。');
-          setStatus('error', '測位エラー');
+          showGuide('GPS非対応ブラウザ', 'このブラウザでは位置情報（Geolocation API）を利用できません。右上の「デモ走行」ボタンで動作確認できます。');
+          setStatus('error', 'GPS非対応');
           return;
         }
 
-        // デモ走行や前回のキャッシュをリセットして最新の現在地・住所を確実に取得する
+        if (state.mode === 'demo') stopDemo();
+
+        // キャッシュと前回状態をリセットして即時取得を促す
+        state.mode = 'gps';
         state.lastLat = null;
         state.lastLon = null;
         state.lastGeocodeTime = 0;
@@ -1337,60 +1478,56 @@
         state.lastGsiLat = null;
         state.lastGsiLon = null;
         state.latestGsiAlt = null;
+        state.latestGpsAlt = null;
+        state.latestGpsAltAcc = null;
         if (trackPolyline) trackPolyline.setLatLngs([]);
-        el.placeName.textContent = '現在地の住所を取得中...';
-        el.placeUpdatedAt.textContent = '測位中';
 
         el.guideBanner.classList.add('hidden');
-        state.mode = 'gps';
+        el.placeName.textContent = 'GPSから現在地を取得中...';
+        el.placeUpdatedAt.textContent = '測位中...';
         setStatus('gps', 'GPS測位中...');
         el.btnGpsLabel.textContent = 'GPS停止';
-        el.btnGps.classList.add('bg-cyan-500/30', 'border-cyan-400');
+        el.btnGps.className = 'px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-500/25 text-emerald-200 border border-emerald-400/60 hover:bg-emerald-500/35 active:scale-95 transition flex items-center gap-1.5';
 
         try {
           state.watchId = navigator.geolocation.watchPosition(
             (pos) => {
-              setStatus('gps', 'GPS受信中');
               const c = pos.coords;
-              // coords.speed は m/s。nullの場合は0
+              setStatus('gps', 'GPS受信中');
               const speedKmh = (c.speed !== null && c.speed >= 0) ? c.speed * 3.6 : 0;
-
               handlePositionUpdate({
                 lat: c.latitude,
                 lon: c.longitude,
-                speedKmh: speedKmh,
+                speedKmh,
                 altitude: c.altitude,
                 altAccuracy: c.altitudeAccuracy,
                 accuracy: c.accuracy,
-                heading: c.heading
+                heading: c.heading,
               });
             },
             (err) => {
-              setStatus('error', '測位エラー');
-              let title = '位置情報を取得できませんでした';
-              let msg = '室内やプレビュー環境ではGPSがブロックされることがあります。右上の「デモ走行」ボタンで動作確認ができます。';
+              let msg = '位置情報を取得できませんでした。HTTPS環境と位置情報の許可を確認してください。';
               if (err.code === 1) {
-                title = '位置情報の利用が許可されていません';
-                msg = 'iPhoneの「設定 > プライバシーとセキュリティ > 位置情報サービス > Safari」で許可されているか、HTTPS（https://）のURLで開いているか確認してください。';
+                msg = '位置情報の利用が拒否されました。iPhoneの「設定 → プライバシーとセキュリティ → 位置情報サービス → SafariのWebサイト」で許可と「正確な位置情報」をオンにしてください。';
               } else if (err.code === 2) {
-                title = 'GPS信号を受信できません';
-                msg = '建物の外や見晴らしの良い場所で再度お試しください。';
+                msg = 'GPS信号を受信できません。窓際や屋外へ移動するか、「デモ走行」ボタンで動作確認してください。';
               } else if (err.code === 3) {
-                title = '測位がタイムアウトしました';
-                msg = 'GPSの取得に時間がかかっています。しばらく待つか再試行してください。';
+                msg = 'GPS測位がタイムアウトしました。屋外など見晴らしの良い場所で再度お試しください。';
               }
-              showGuide(title, msg);
+              setStatus('error', 'GPSエラー');
+              showGuide('位置情報を取得できません', msg);
+              showToast('GPSの取得に失敗しました', 'error');
             },
             {
               enableHighAccuracy: true,
               maximumAge: 1000,
-              timeout: 15000
+              timeout: 15000,
             }
           );
-          showToast('GPS計測を開始しました', 'success');
+          showToast('GPS測位を開始しました', 'success');
         } catch (e) {
-          setStatus('error', '測位エラー');
-          showGuide('GPS起動エラー', 'セキュリティ制限によりGPSを開始できませんでした。デモ走行モードをお試しください。');
+          setStatus('error', 'GPSエラー');
+          showGuide('GPS起動エラー', '位置情報の開始に失敗しました。');
         }
       }
 
@@ -1404,21 +1541,11 @@
           setStatus('idle', 'GPS待機中');
         }
         el.btnGpsLabel.textContent = 'GPS開始';
-        el.btnGps.classList.remove('bg-cyan-500/30', 'border-cyan-400');
+        el.btnGps.className = 'px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-500/25 active:scale-95 transition flex items-center gap-1.5';
       }
 
-      function showGuide(title, message) {
-        el.guideTitle.textContent = title;
-        el.guideMessage.textContent = message;
-        el.guideBanner.classList.remove('hidden');
-      }
-
-      // ==========================================
-      // 8. デモ走行モード（長野県上田市街 → 菅平高原）
-      // ==========================================
       function startDemo() {
-        stopGps();
-        el.guideBanner.classList.add('hidden');
+        if (state.mode === 'gps') stopGps();
 
         state.mode = 'demo';
         state.demoProgress = 0;
@@ -1426,35 +1553,25 @@
         state.lastLon = null;
         if (trackPolyline) trackPolyline.setLatLngs([]);
 
+        el.guideBanner.classList.add('hidden');
+        el.demoRouteBadge.classList.remove('hidden');
         setStatus('demo', 'デモ走行中');
         el.btnDemoLabel.textContent = 'デモ停止';
-        el.btnDemo.classList.add('bg-amber-500/30', 'border-amber-400');
-        el.demoRouteBadge.classList.remove('hidden');
-        setAutoFollow(true);
-        if (map) map.setView([DEMO_WAYPOINTS[0].lat, DEMO_WAYPOINTS[0].lon], 14);
-        showToast('デモ走行を開始（上田市街 → 菅平高原）', 'warn');
+        el.btnDemo.className = 'px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-amber-500/30 text-amber-200 border border-amber-400/70 hover:bg-amber-500/40 active:scale-95 transition flex items-center gap-1.5';
+        showToast('デモ走行を開始しました（上田市街 → 菅平高原）', 'warn');
 
-        // 500msごとに滑らかに補間して移動
-        state.demoTimer = setInterval(() => {
+        const stepDemo = () => {
           const maxIdx = DEMO_WAYPOINTS.length - 1;
-          state.demoProgress += 0.045;
-          if (state.demoProgress >= maxIdx) {
-            state.demoProgress = 0; // ループ走行
-            if (trackPolyline) trackPolyline.setLatLngs([]);
-          }
-
           const idx = Math.floor(state.demoProgress);
           const frac = state.demoProgress - idx;
-          const p1 = DEMO_WAYPOINTS[idx];
+          const p1 = DEMO_WAYPOINTS[Math.min(idx, maxIdx)];
           const p2 = DEMO_WAYPOINTS[Math.min(idx + 1, maxIdx)];
 
-          // 座標・標高・速度を線形補間 + 自然なゆらぎ
           const lat = p1.lat + (p2.lat - p1.lat) * frac;
           const lon = p1.lon + (p2.lon - p1.lon) * frac;
           const alt = p1.alt + (p2.alt - p1.alt) * frac;
           const baseSpeed = p1.speed + (p2.speed - p1.speed) * frac;
-          const wobble = Math.sin(Date.now() / 700) * 4.5;
-          const speedKmh = Math.max(0, Math.min(68, baseSpeed + wobble));
+          const speedKmh = Math.max(0, baseSpeed + Math.sin(Date.now() / 700) * 2.5);
           const heading = calcBearing(p1.lat, p1.lon, p2.lat, p2.lon);
 
           handlePositionUpdate({
@@ -1462,12 +1579,21 @@
             lon,
             speedKmh,
             altitude: alt,
-            altAccuracy: 4,
-            accuracy: 5,
+            altAccuracy: 3,
+            accuracy: 4,
             heading,
-            demoPlace: p1.place
+            demoPlace: frac < 0.5 ? p1.place : p2.place,
           });
-        }, 500);
+
+          state.demoProgress += 0.035;
+          if (state.demoProgress >= maxIdx) {
+            state.demoProgress = 0;
+            if (trackPolyline) trackPolyline.setLatLngs([]);
+          }
+        };
+
+        stepDemo();
+        state.demoTimer = setInterval(stepDemo, 250);
       }
 
       function stopDemo() {
@@ -1475,50 +1601,47 @@
           clearInterval(state.demoTimer);
           state.demoTimer = null;
         }
+        el.demoRouteBadge.classList.add('hidden');
         if (state.mode === 'demo') {
           state.mode = 'idle';
           setStatus('idle', 'GPS待機中');
         }
         el.btnDemoLabel.textContent = 'デモ走行';
-        el.btnDemo.classList.remove('bg-amber-500/30', 'border-amber-400');
-        el.demoRouteBadge.classList.add('hidden');
+        el.btnDemo.className = 'px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-amber-500/15 text-amber-300 border border-amber-500/40 hover:bg-amber-500/25 active:scale-95 transition flex items-center gap-1.5';
       }
 
       // ==========================================
-      // 9. スリープ防止機能（Screen Wake Lock API）
+      // 8. スリープ防止（Screen Wake Lock API）
       // ==========================================
-      function updateWakeLockUI(status) {
-        if (status === 'unsupported') {
-          el.wakeLockLabel.textContent = 'スリープ防止 非対応';
-          el.btnWakeLock.className = 'px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-900 text-slate-500 border border-slate-800 cursor-not-allowed flex items-center gap-1.5';
-          el.btnWakeLock.disabled = true;
-        } else if (status === 'on') {
+
+      function updateWakeLockUI(active) {
+        if (active) {
+          el.btnWakeLock.className = 'px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/50 hover:bg-emerald-500/30 active:scale-95 transition flex items-center gap-1.5';
           el.wakeLockLabel.textContent = 'スリープ防止 ON';
-          el.btnWakeLock.className = 'px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/50 hover:bg-emerald-500/30 active:scale-95 transition flex items-center gap-1.5';
         } else {
-          el.wakeLockLabel.textContent = 'スリープ防止 OFF';
           el.btnWakeLock.className = 'px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 active:scale-95 transition flex items-center gap-1.5';
+          el.wakeLockLabel.textContent = 'スリープ防止 OFF';
         }
       }
 
-      async function requestWakeLock() {
+      async function requestWakeLock(silent = false) {
         if (!('wakeLock' in navigator)) {
-          updateWakeLockUI('unsupported');
+          if (!silent) showToast('このブラウザはスリープ防止機能に対応していません', 'warn');
           return;
         }
         try {
           state.wakeLock = await navigator.wakeLock.request('screen');
           state.wakeLockEnabled = true;
-          updateWakeLockUI('on');
+          updateWakeLockUI(true);
           state.wakeLock.addEventListener('release', () => {
-            if (!state.wakeLockEnabled) {
-              updateWakeLockUI('off');
-            }
+            if (!state.wakeLockEnabled) updateWakeLockUI(false);
           });
+          if (!silent) showToast('画面のスリープ防止をONにしました', 'success');
         } catch (err) {
+          console.warn('Wake Lock取得失敗:', err);
           state.wakeLockEnabled = false;
-          updateWakeLockUI('off');
-          showToast('スリープ防止を有効にできませんでした', 'warn');
+          updateWakeLockUI(false);
+          if (!silent) showToast('スリープ防止を有効にできませんでした', 'warn');
         }
       }
 
@@ -1530,28 +1653,25 @@
           } catch (e) {}
           state.wakeLock = null;
         }
-        updateWakeLockUI('off');
+        updateWakeLockUI(false);
+        showToast('画面のスリープ防止をOFFにしました', 'info');
       }
 
-      // タブ復帰時にWake Lockを自動で再取得
+      // 別アプリから戻った際にWake Lockを自動再取得
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible' && state.wakeLockEnabled) {
-          requestWakeLock();
+          requestWakeLock(true);
         }
       });
 
-      // 初期チェック
-      if (!('wakeLock' in navigator)) {
-        updateWakeLockUI('unsupported');
-      }
+      // ==========================================
+      // 9. イベントリスナー登録
+      // ==========================================
 
-      // ==========================================
-      // 10. イベントリスナー登録
-      // ==========================================
       el.btnGps.addEventListener('click', () => {
         if (state.mode === 'gps') {
           stopGps();
-          showToast('GPS計測を停止しました', 'info');
+          showToast('GPS測位を停止しました', 'info');
         } else {
           startGps();
         }
@@ -1569,10 +1689,8 @@
       el.btnWakeLock.addEventListener('click', () => {
         if (state.wakeLockEnabled) {
           releaseWakeLock();
-          showToast('画面スリープ防止をOFFにしました', 'info');
         } else {
-          requestWakeLock();
-          showToast('画面スリープ防止をONにしました', 'success');
+          requestWakeLock(false);
         }
       });
 
@@ -1584,14 +1702,16 @@
         el.guideBanner.classList.add('hidden');
       });
 
-      el.btnResetTrip.addEventListener('click', () => {
-        state.tripDistanceKm = 0;
-        state.maxSpeedKmh = 0;
-        el.tripDistance.textContent = '0.0';
-        el.maxSpeed.textContent = '0';
-        if (trackPolyline) trackPolyline.setLatLngs([]);
-        showToast('トリップ距離と最高速度をリセットしました', 'info');
-      });
+      if (el.btnResetTrip) {
+        el.btnResetTrip.addEventListener('click', () => {
+          state.tripDistanceKm = 0;
+          state.maxSpeedKmh = 0;
+          if (el.tripDistance) el.tripDistance.textContent = '0.0';
+          if (el.maxSpeed) el.maxSpeed.textContent = '0';
+          if (trackPolyline) trackPolyline.setLatLngs([]);
+          showToast('トリップ距離と最高速度をリセットしました', 'info');
+        });
+      }
 
       el.btnAltMode.addEventListener('click', () => {
         if (state.altMode === 'auto') {
