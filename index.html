@@ -170,6 +170,14 @@
         <span id="wakelock-label" class="hidden sm:inline">スリープ防止 OFF</span>
       </button>
 
+      <!-- マップ表示/非表示トグルボタン -->
+      <button id="btn-toggle-map" type="button" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/50 hover:bg-cyan-500/30 active:scale-95 transition flex items-center gap-1.5" title="マップの表示・非表示を切替">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/>
+        </svg>
+        <span id="btn-toggle-map-label">地図 ON</span>
+      </button>
+
       <!-- PWAガイド・ステータスボタン -->
       <button id="btn-pwa-info" type="button" class="px-2.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-800/90 text-cyan-300 border border-slate-700 hover:bg-slate-700 active:scale-95 transition flex items-center gap-1" title="全画面アプリ（PWA）設定ガイド">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -248,13 +256,13 @@
   </div>
 
   <!-- メインダッシュボード（縦画面：縦積み / 横画面・PC：左右2カラム） -->
-  <main class="flex-1 w-full max-w-7xl mx-auto p-3 sm:p-4 lg:p-5 grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4">
+  <main id="main-dashboard" class="flex-1 w-full max-w-7xl mx-auto p-3 sm:p-4 lg:p-5 grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 transition-all duration-300">
 
     <!-- 左カラム：速度計 + 標高 + トリップ情報 -->
-    <section class="lg:col-span-6 flex flex-col gap-3 sm:gap-4">
+    <section id="left-col" class="lg:col-span-6 flex flex-col gap-3 sm:gap-4">
 
       <!-- 1. 速度計パネル（主役） -->
-      <div class="relative rounded-3xl bg-hud-panel border border-hud-border p-4 sm:p-6 flex flex-col items-center justify-center overflow-hidden shadow-2xl">
+      <div id="speed-panel" class="relative rounded-3xl bg-hud-panel border border-hud-border p-4 sm:p-6 flex flex-col items-center justify-center overflow-hidden shadow-2xl transition-all duration-300">
         <!-- 背景の微細なグリッド装飾 -->
         <div class="absolute inset-0 opacity-[0.04] pointer-events-none" style="background-image: radial-gradient(#38bdf8 1px, transparent 1px); background-size: 20px 20px;"></div>
 
@@ -265,7 +273,7 @@
         </div>
 
         <!-- SVG 半円ゲージ + デジタル速度表示 -->
-        <div class="relative w-full max-w-[340px] aspect-[1.65/1] flex items-end justify-center z-10">
+        <div id="speed-gauge-wrap" class="relative w-full max-w-[340px] aspect-[1.65/1] flex items-end justify-center z-10 transition-all duration-300">
           <svg viewBox="0 0 260 150" class="w-full h-full overflow-visible">
             <!-- 背景トラック -->
             <path d="M 20 135 A 110 110 0 0 1 240 135" fill="none" stroke="#161e2e" stroke-width="16" stroke-linecap="round" />
@@ -281,7 +289,7 @@
 
           <!-- 中央の特大デジタル速度 -->
           <div class="absolute bottom-1 flex flex-col items-center">
-            <div id="speed-value" class="font-mono font-extrabold text-7xl sm:text-8xl leading-none tracking-tight text-white tabular-nums drop-shadow-[0_0_18px_rgba(6,182,212,0.25)]">
+            <div id="speed-value" class="font-mono font-extrabold text-7xl sm:text-8xl leading-none tracking-tight text-white tabular-nums drop-shadow-[0_0_18px_rgba(6,182,212,0.25)] transition-all duration-300">
               0
             </div>
             <div class="text-sm sm:text-base font-mono font-bold tracking-widest text-cyan-400 mt-1">km/h</div>
@@ -325,7 +333,7 @@
       </div>
 
       <!-- 2. 標高パネル -->
-      <div class="rounded-3xl bg-hud-panel border border-hud-border p-4 sm:p-5 flex flex-col justify-between shadow-xl">
+      <div id="altitude-panel" class="rounded-3xl bg-hud-panel border border-hud-border p-4 sm:p-5 flex flex-col justify-between shadow-xl transition-all duration-300">
         <div class="flex items-center justify-between gap-2 mb-2">
           <div class="flex items-center gap-2">
             <span class="text-xs font-bold tracking-widest uppercase text-emerald-400">ALTITUDE / 標高</span>
@@ -342,7 +350,7 @@
 
         <div class="flex items-end justify-between gap-4">
           <div class="flex items-baseline gap-2">
-            <span id="altitude-value" class="font-mono font-extrabold text-5xl sm:text-6xl text-emerald-400 tabular-nums leading-none">--</span>
+            <span id="altitude-value" class="font-mono font-extrabold text-5xl sm:text-6xl text-emerald-400 tabular-nums leading-none transition-all duration-300">--</span>
             <span class="font-mono font-bold text-lg sm:text-xl text-emerald-500/80">m</span>
           </div>
 
@@ -357,10 +365,10 @@
     </section>
 
     <!-- 右カラム：現在地（地名 + ダーク地図） -->
-    <section class="lg:col-span-6 flex flex-col gap-3 sm:gap-4">
+    <section id="right-col" class="lg:col-span-6 flex flex-col gap-3 sm:gap-4">
 
       <!-- 3. 現在地（地名表示パネル） -->
-      <div class="rounded-3xl bg-hud-panel border border-hud-border p-4 sm:p-5 shadow-xl">
+      <div id="location-panel" class="rounded-3xl bg-hud-panel border border-hud-border p-4 sm:p-5 shadow-xl transition-all duration-300">
         <div class="flex items-center justify-between gap-2 mb-1.5">
           <div class="flex items-center gap-2">
             <svg class="w-4 h-4 text-cyan-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -380,7 +388,7 @@
         </div>
 
         <!-- 住所・地名 -->
-        <div id="place-name" class="text-lg sm:text-xl font-bold text-white leading-snug min-h-[1.75rem]">
+        <div id="place-name" class="text-lg sm:text-xl font-bold text-white leading-snug min-h-[1.75rem] transition-all duration-300">
           位置情報を取得待機中...
         </div>
 
@@ -392,7 +400,7 @@
       </div>
 
       <!-- 4. ダーク地図パネル（Leaflet） -->
-      <div class="relative flex-1 min-h-[300px] lg:min-h-[380px] rounded-3xl bg-hud-panel border border-hud-border overflow-hidden shadow-2xl">
+      <div id="map-panel" class="relative flex-1 min-h-[300px] lg:min-h-[380px] rounded-3xl bg-hud-panel border border-hud-border overflow-hidden shadow-2xl">
         <!-- 地図本体 -->
         <div id="map" class="w-full h-full min-h-[300px] lg:min-h-[380px] z-10"></div>
 
@@ -438,12 +446,15 @@
       // ==========================================
       // 1. アプリケーション状態管理
       // ==========================================
+      const STORAGE_KEY_MAP_VISIBLE = 'drive_hud_map_visible';
+
       const state = {
         mode: 'idle',            // 'idle' | 'gps' | 'demo'
         watchId: null,
         demoTimer: null,
         demoProgress: 0,         // デモコースの進行度（0 〜 waypoints.length - 1）
         autoFollow: true,        // 地図の自動追従
+        mapVisible: true,        // 地図の表示/非表示状態
         altMode: 'auto',         // 'auto' (国土地理院優先) | 'gps' (GPSのみ)
         wakeLock: null,          // Screen Wake Lock インスタンス
         wakeLockEnabled: false,
@@ -496,6 +507,8 @@
         btnDemoLabel: document.getElementById('btn-demo-label'),
         btnWakeLock: document.getElementById('btn-wakelock'),
         wakeLockLabel: document.getElementById('wakelock-label'),
+        btnToggleMap: document.getElementById('btn-toggle-map'),
+        btnToggleMapLabel: document.getElementById('btn-toggle-map-label'),
         btnPwaInfo: document.getElementById('btn-pwa-info'),
         pwaModal: document.getElementById('pwa-modal'),
         btnClosePwaModal: document.getElementById('btn-close-pwa-modal'),
@@ -506,6 +519,15 @@
         guideTitle: document.getElementById('guide-title'),
         guideMessage: document.getElementById('guide-message'),
         btnCloseGuide: document.getElementById('btn-close-guide'),
+
+        mainDashboard: document.getElementById('main-dashboard'),
+        leftCol: document.getElementById('left-col'),
+        rightCol: document.getElementById('right-col'),
+        speedPanel: document.getElementById('speed-panel'),
+        speedGaugeWrap: document.getElementById('speed-gauge-wrap'),
+        altitudePanel: document.getElementById('altitude-panel'),
+        locationPanel: document.getElementById('location-panel'),
+        mapPanel: document.getElementById('map-panel'),
 
         speedArc: document.getElementById('speed-arc'),
         speedValue: document.getElementById('speed-value'),
@@ -805,77 +827,144 @@
         }
       }
 
+      /**
+       * マップの表示・非表示切替とレイアウト最適化（localStorage保存付き）
+       */
+      function applyMapVisibility(visible, { save = true, notify = false } = {}) {
+        state.mapVisible = visible;
+
+        if (save) {
+          try {
+            localStorage.setItem(STORAGE_KEY_MAP_VISIBLE, visible ? 'true' : 'false');
+          } catch (e) {
+            console.warn('localStorage保存エラー:', e);
+          }
+        }
+
+        if (visible) {
+          // 地図表示モード（通常レイアウト）
+          el.mapPanel.classList.remove('hidden');
+          el.btnToggleMap.className = 'px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/50 hover:bg-cyan-500/30 active:scale-95 transition flex items-center gap-1.5';
+          el.btnToggleMapLabel.textContent = '地図 ON';
+
+          el.mainDashboard.classList.remove('max-w-5xl');
+          el.mainDashboard.classList.add('max-w-7xl');
+          el.leftCol.className = 'lg:col-span-6 flex flex-col gap-3 sm:gap-4';
+          el.rightCol.className = 'lg:col-span-6 flex flex-col gap-3 sm:gap-4';
+          el.speedPanel.classList.remove('flex-1', 'py-8');
+          el.speedGaugeWrap.classList.remove('max-w-[440px]');
+          el.speedGaugeWrap.classList.add('max-w-[340px]');
+          el.speedValue.className = 'font-mono font-extrabold text-7xl sm:text-8xl leading-none tracking-tight text-white tabular-nums drop-shadow-[0_0_18px_rgba(6,182,212,0.25)] transition-all duration-300';
+          el.altitudeValue.className = 'font-mono font-extrabold text-5xl sm:text-6xl text-emerald-400 tabular-nums leading-none transition-all duration-300';
+          el.locationPanel.classList.remove('flex-1', 'flex', 'flex-col', 'justify-center', 'p-5', 'sm:p-7');
+          el.locationPanel.classList.add('p-4', 'sm:p-5');
+          el.placeName.className = 'text-lg sm:text-xl font-bold text-white leading-snug min-h-[1.75rem] transition-all duration-300';
+
+          // 再表示時にLeafletのサイズ再計算と現在地センタリングを実行（タイル欠け防止）
+          setTimeout(() => {
+            map.invalidateSize();
+            const targetLatLng = (state.lastLat !== null && state.lastLon !== null)
+              ? [state.lastLat, state.lastLon]
+              : defaultPos;
+            map.setView(targetLatLng, map.getZoom(), { animate: false });
+          }, 150);
+
+          if (notify) showToast('マップを表示しました', 'info');
+        } else {
+          // 地図非表示モード（速度計・標高・現在地を大きく見やすく拡大）
+          el.mapPanel.classList.add('hidden');
+          el.btnToggleMap.className = 'px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-800 text-slate-400 border border-slate-700 hover:bg-slate-700 active:scale-95 transition flex items-center gap-1.5';
+          el.btnToggleMapLabel.textContent = '地図 OFF';
+
+          el.mainDashboard.classList.remove('max-w-7xl');
+          el.mainDashboard.classList.add('max-w-5xl');
+          el.leftCol.className = 'lg:col-span-7 flex flex-col gap-3 sm:gap-4';
+          el.rightCol.className = 'lg:col-span-5 flex flex-col gap-3 sm:gap-4';
+          el.speedPanel.classList.add('flex-1', 'py-8');
+          el.speedGaugeWrap.classList.remove('max-w-[340px]');
+          el.speedGaugeWrap.classList.add('max-w-[440px]');
+          el.speedValue.className = 'font-mono font-extrabold text-8xl sm:text-9xl leading-none tracking-tight text-white tabular-nums drop-shadow-[0_0_24px_rgba(6,182,212,0.35)] transition-all duration-300';
+          el.altitudeValue.className = 'font-mono font-extrabold text-6xl sm:text-7xl text-emerald-400 tabular-nums leading-none transition-all duration-300';
+          el.locationPanel.classList.remove('p-4', 'sm:p-5');
+          el.locationPanel.classList.add('flex-1', 'flex', 'flex-col', 'justify-center', 'p-5', 'sm:p-7');
+          el.placeName.className = 'text-xl sm:text-2xl font-bold text-white leading-snug min-h-[2rem] transition-all duration-300';
+
+          if (notify) showToast('マップを非表示にしました（メーター拡大表示）', 'info');
+        }
+      }
+
+      // 前回のマップ表示設定をlocalStorageから復元
+      (function restoreMapVisibility() {
+        let initialVisible = true;
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY_MAP_VISIBLE);
+          if (saved === 'false') initialVisible = false;
+        } catch (e) {}
+        applyMapVisibility(initialVisible, { save: false, notify: false });
+      })();
+
       // ==========================================
-      // 6. UI更新ロジック
+      // 6. ダッシュボードUI更新関数
       // ==========================================
 
-      /** ステータスバッジの更新 */
+      /** ヘッダーのステータスバッジを更新 */
       function setStatus(type, text) {
         el.statusText.textContent = text;
-        const styles = {
-          idle: {
-            badge: 'bg-slate-800/90 text-slate-300 border-slate-700',
-            dot: 'bg-slate-400'
-          },
-          gps: {
-            badge: 'bg-emerald-950/90 text-emerald-300 border-emerald-500/40',
-            dot: 'bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]'
-          },
-          demo: {
-            badge: 'bg-amber-950/90 text-amber-300 border-amber-500/40',
-            dot: 'bg-amber-400 animate-pulse shadow-[0_0_8px_#fbbf24]'
-          },
-          error: {
-            badge: 'bg-rose-950/90 text-rose-300 border-rose-500/40',
-            dot: 'bg-rose-500'
-          }
+        const badgeStyles = {
+          idle: 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-800/90 text-slate-300 border border-slate-700',
+          gps: 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-950/90 text-emerald-300 border border-emerald-500/40',
+          demo: 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-950/90 text-amber-300 border border-amber-500/40',
+          error: 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-950/90 text-rose-300 border border-rose-500/40',
         };
-        const s = styles[type] || styles.idle;
-        el.statusBadge.className = `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${s.badge}`;
-        el.statusDot.className = `w-2 h-2 rounded-full ${s.dot}`;
+        const dotStyles = {
+          idle: 'w-2 h-2 rounded-full bg-slate-400',
+          gps: 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse',
+          demo: 'w-2 h-2 rounded-full bg-amber-400 animate-pulse',
+          error: 'w-2 h-2 rounded-full bg-rose-400',
+        };
+        el.statusBadge.className = badgeStyles[type] || badgeStyles.idle;
+        el.statusDot.className = dotStyles[type] || dotStyles.idle;
       }
 
-      /** 速度計とアークゲージの更新 */
+      /** 速度計（デジタル数値・SVGアーク・最高速度）を更新 */
       function updateSpeedUI(speedKmh) {
-        const clamped = Math.max(0, Math.round(speedKmh));
+        const clamped = Math.max(0, Math.round(speedKmh || 0));
         el.speedValue.textContent = clamped;
 
-        // 最高速度の更新
         if (clamped > state.maxSpeedKmh) {
           state.maxSpeedKmh = clamped;
-          el.maxSpeed.textContent = state.maxSpeedKmh;
+          el.maxSpeed.textContent = clamped;
         }
 
-        // アークゲージ計算（0〜160 km/h を 345.58 のストロークにマッピング）
+        // SVG半円アーク（0〜160 km/h、全長345.58）
         const maxGauge = 160;
+        const arcLen = 345.58;
         const ratio = Math.min(clamped / maxGauge, 1);
-        const totalLen = 345.58;
-        el.speedArc.style.strokeDashoffset = (totalLen * (1 - ratio)).toFixed(2);
+        el.speedArc.style.strokeDashoffset = (arcLen * (1 - ratio)).toFixed(2);
 
-        // 速度に応じたカラー変化
-        let strokeColor = '#06b6d4'; // シアン（〜60）
+        // 速度域に応じてアークの色を変化
+        let strokeColor = '#06b6d4';
+        let glowColor = 'rgba(6,182,212,0.55)';
         if (clamped >= 100) {
-          strokeColor = '#f43f5e';   // ローズ（100〜）
-        } else if (clamped >= 65) {
-          strokeColor = '#f59e0b';   // アンバー（65〜99）
-        } else if (clamped >= 30) {
-          strokeColor = '#10b981';   // エメラルド（30〜64）
+          strokeColor = '#f43f5e';
+          glowColor = 'rgba(244,63,94,0.6)';
+        } else if (clamped >= 60) {
+          strokeColor = '#f59e0b';
+          glowColor = 'rgba(245,158,11,0.55)';
         }
         el.speedArc.style.stroke = strokeColor;
-        el.speedArc.style.filter = `drop-shadow(0 0 8px ${strokeColor}88)`;
+        el.speedArc.style.filter = `drop-shadow(0 0 8px ${glowColor})`;
       }
 
-      /** 標高表示の更新 */
+      /** 標高表示UIを更新 */
       function updateAltitudeUI() {
         const gpsAlt = state.latestGpsAlt;
-        const gpsAcc = state.latestGpsAltAcc;
         const gsiAlt = state.latestGsiAlt;
 
         el.gpsAltRaw.textContent = gpsAlt !== null ? `${Math.round(gpsAlt)} m` : '-- m';
-        el.gpsAltAcc.textContent = gpsAcc !== null ? `±${Math.round(gpsAcc)} m` : '±-- m';
+        el.gpsAltAcc.textContent = state.latestGpsAltAcc !== null ? `±${Math.round(state.latestGpsAltAcc)} m` : '±-- m';
         el.gsiAltRaw.textContent = gsiAlt !== null ? `${Math.round(gsiAlt)} m` : '-- m';
 
-        // 選択モードに応じてメイン標高を決定
         if (state.altMode === 'auto' && gsiAlt !== null) {
           el.altitudeValue.textContent = Math.round(gsiAlt);
           el.altSourceBadge.textContent = '国土地理院API';
@@ -1028,7 +1117,7 @@
           trackPolyline.setLatLngs(pts.slice(pts.length - 300));
         }
 
-        if (state.autoFollow) {
+        if (state.autoFollow && state.mapVisible) {
           map.panTo(latLng, { animate: true, duration: 0.4 });
         }
 
@@ -1288,6 +1377,10 @@
         }
       });
 
+      el.btnToggleMap.addEventListener('click', () => {
+        applyMapVisibility(!state.mapVisible, { save: true, notify: true });
+      });
+
       el.btnCloseGuide.addEventListener('click', () => {
         el.guideBanner.classList.add('hidden');
       });
@@ -1358,7 +1451,9 @@
 
       // 画面リサイズ・回転時にLeaflet地図サイズを再計算
       window.addEventListener('resize', () => {
-        setTimeout(() => map.invalidateSize(), 200);
+        if (state.mapVisible) {
+          setTimeout(() => map.invalidateSize(), 200);
+        }
       });
     })();
   </script>
