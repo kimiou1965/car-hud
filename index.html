@@ -1061,22 +1061,12 @@
           el.btnToggleMap.className = 'px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/50 hover:bg-cyan-500/30 active:scale-95 transition flex items-center gap-1.5';
           el.btnToggleMapLabel.textContent = '地図 ON';
 
-          el.mainDashboard.classList.remove('max-w-5xl');
-          el.mainDashboard.classList.add('max-w-7xl');
+          el.mainDashboard.className = 'flex-1 w-full max-w-7xl mx-auto p-3 sm:p-4 lg:p-5 grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 transition-all duration-300';
           el.leftCol.className = 'lg:col-span-6 flex flex-col gap-3 sm:gap-4';
           el.rightCol.className = 'lg:col-span-6 flex flex-col gap-3 sm:gap-4';
-          el.speedPanel.classList.remove('flex-1', 'py-8');
-          el.speedGaugeWrap.classList.remove('max-w-[340px]', 'sm:max-w-[380px]');
-          el.speedGaugeWrap.classList.add('max-w-[260px]', 'sm:max-w-[290px]');
-          if (el.analogClockDial) {
-            el.analogClockDial.classList.remove('w-44', 'sm:w-52');
-            el.analogClockDial.classList.add('w-36', 'sm:w-44');
-          }
-          el.speedValue.className = 'font-mono font-extrabold text-6xl sm:text-7xl leading-none tracking-tight text-white tabular-nums drop-shadow-[0_0_18px_rgba(6,182,212,0.25)] transition-all duration-300';
-          el.altitudeValue.className = 'font-mono font-extrabold text-5xl sm:text-6xl text-emerald-400 tabular-nums leading-none transition-all duration-300';
-          el.locationPanel.classList.remove('flex-1', 'flex', 'flex-col', 'justify-center', 'p-5', 'sm:p-7');
-          el.locationPanel.classList.add('p-4', 'sm:p-5');
-          el.placeName.className = 'text-lg sm:text-xl font-bold text-white leading-snug min-h-[1.75rem] transition-all duration-300';
+          el.speedPanel.className = 'relative rounded-3xl bg-hud-panel border border-hud-border p-4 sm:p-6 flex flex-col items-center justify-center overflow-hidden shadow-2xl transition-all duration-300';
+          el.altitudePanel.className = 'rounded-3xl bg-hud-panel border border-hud-border p-4 sm:p-5 flex flex-col justify-between shadow-xl transition-all duration-300';
+          el.locationPanel.className = 'rounded-3xl bg-hud-panel border border-hud-border p-4 sm:p-5 shadow-xl transition-all duration-300';
 
           // 再表示時にLeafletのサイズ再計算と現在地センタリングを実行（タイル欠け防止）
           setTimeout(() => {
@@ -1090,29 +1080,19 @@
 
           if (notify) showToast('マップを表示しました', 'info');
         } else {
-          // 地図非表示モード（速度計・標高・現在地を大きく見やすく拡大）
+          // 地図非表示モード（地図ONと同じサイズ感を維持しつつ余白を詰めて1画面に収める）
           el.mapPanel.classList.add('hidden');
           el.btnToggleMap.className = 'px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-800 text-slate-400 border border-slate-700 hover:bg-slate-700 active:scale-95 transition flex items-center gap-1.5';
           el.btnToggleMapLabel.textContent = '地図 OFF';
 
-          el.mainDashboard.classList.remove('max-w-7xl');
-          el.mainDashboard.classList.add('max-w-5xl');
-          el.leftCol.className = 'lg:col-span-7 flex flex-col gap-3 sm:gap-4';
-          el.rightCol.className = 'lg:col-span-5 flex flex-col gap-3 sm:gap-4';
-          el.speedPanel.classList.add('flex-1', 'py-8');
-          el.speedGaugeWrap.classList.remove('max-w-[260px]', 'sm:max-w-[290px]');
-          el.speedGaugeWrap.classList.add('max-w-[340px]', 'sm:max-w-[380px]');
-          if (el.analogClockDial) {
-            el.analogClockDial.classList.remove('w-36', 'sm:w-44');
-            el.analogClockDial.classList.add('w-44', 'sm:w-52');
-          }
-          el.speedValue.className = 'font-mono font-extrabold text-7xl sm:text-8xl leading-none tracking-tight text-white tabular-nums drop-shadow-[0_0_24px_rgba(6,182,212,0.35)] transition-all duration-300';
-          el.altitudeValue.className = 'font-mono font-extrabold text-6xl sm:text-7xl text-emerald-400 tabular-nums leading-none transition-all duration-300';
-          el.locationPanel.classList.remove('p-4', 'sm:p-5');
-          el.locationPanel.classList.add('flex-1', 'flex', 'flex-col', 'justify-center', 'p-5', 'sm:p-7');
-          el.placeName.className = 'text-xl sm:text-2xl font-bold text-white leading-snug min-h-[2rem] transition-all duration-300';
+          el.mainDashboard.className = 'flex-1 w-full max-w-7xl mx-auto p-2.5 sm:p-4 lg:p-5 grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-3 items-start transition-all duration-300';
+          el.leftCol.className = 'lg:col-span-6 flex flex-col gap-2.5 sm:gap-3';
+          el.rightCol.className = 'lg:col-span-6 flex flex-col gap-2.5 sm:gap-3';
+          el.speedPanel.className = 'relative rounded-3xl bg-hud-panel border border-hud-border p-3.5 sm:p-5 flex flex-col items-center justify-center overflow-hidden shadow-2xl transition-all duration-300';
+          el.altitudePanel.className = 'rounded-3xl bg-hud-panel border border-hud-border p-3.5 sm:p-4 flex flex-col justify-between shadow-xl transition-all duration-300';
+          el.locationPanel.className = 'rounded-3xl bg-hud-panel border border-hud-border p-3.5 sm:p-4 shadow-xl transition-all duration-300';
 
-          if (notify) showToast('マップを非表示にしました（メーター拡大表示）', 'info');
+          if (notify) showToast('マップを非表示にしました', 'info');
         }
       }
 
