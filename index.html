@@ -428,7 +428,7 @@
 
           <!-- 地図タイル切替ボタン（表示されない場合のフォールバック兼手動切替） -->
           <button id="btn-map-style" type="button" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-slate-900/90 text-slate-200 shadow-lg border border-slate-700 hover:bg-slate-800 active:scale-95 transition" title="地図タイルの種類を切替">
-            地図: <span id="map-style-label" class="text-cyan-300">Dark</span>
+            地図: <span id="map-style-label" class="text-cyan-300">地理院(暗)</span>
           </button>
 
           <!-- ズームイン / アウト -->
@@ -762,21 +762,21 @@
       const defaultPos = [36.3965, 138.2500]; // 初期位置：長野県上田市
 
       // 地図タイルプロバイダー定義（接続不可時に自動で次へ切替）
+      // 地図タイルプロバイダー定義（APIキー不要のソースのみを使用・接続不可時に自動で次へ切替）
       const MAP_PROVIDERS = [
         {
-          id: 'carto',
-          label: 'Dark',
-          url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+          id: 'gsi-dark',
+          label: '地理院(暗)',
+          url: 'https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png',
           options: {
-            attribution: '&copy; OpenStreetMap &copy; CARTO',
-            subdomains: 'abcd',
-            maxZoom: 19
+            attribution: '&copy; 国土地理院',
+            maxZoom: 18
           },
-          darkFilter: false
+          darkFilter: true
         },
         {
-          id: 'osm',
-          label: 'OSM',
+          id: 'osm-dark',
+          label: 'OSM(暗)',
           url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
           options: {
             attribution: '&copy; OpenStreetMap contributors',
@@ -785,14 +785,14 @@
           darkFilter: true
         },
         {
-          id: 'gsi',
-          label: '地理院',
-          url: 'https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png',
+          id: 'gsi-std',
+          label: '地理院(明)',
+          url: 'https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png',
           options: {
             attribution: '&copy; 国土地理院',
             maxZoom: 18
           },
-          darkFilter: true
+          darkFilter: false
         }
       ];
 
