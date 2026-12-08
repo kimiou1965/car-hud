@@ -85,9 +85,21 @@
     }
 
     /* Leaflet ダークテーマ調整 */
+    #map-panel {
+      min-height: 320px;
+    }
+    #map {
+      width: 100%;
+      height: 100%;
+      min-height: 320px;
+    }
     .leaflet-container {
       background: #080a0f !important;
       font-family: 'Inter', sans-serif !important;
+    }
+    /* OSM / 国土地理院タイルを車載向けダーク調に変換するフィルター */
+    .map-dark-filter .leaflet-tile-pane {
+      filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%) saturate(85%);
     }
     .leaflet-control-attribution {
       background: rgba(5, 6, 8, 0.7) !important;
@@ -405,13 +417,18 @@
         <div id="map" class="w-full h-full min-h-[300px] lg:min-h-[380px] z-10"></div>
 
         <!-- 地図上のカスタム操作ボタン（右上に配置） -->
-        <div class="absolute top-3 right-3 z-[400] flex flex-col gap-2">
+        <div class="absolute top-3 right-3 z-[400] flex flex-col items-end gap-2">
           <!-- 自動追従トグル -->
           <button id="btn-follow" type="button" class="px-3 py-2 rounded-xl text-xs font-bold bg-cyan-500/90 text-slate-950 shadow-lg border border-cyan-300/50 active:scale-95 transition flex items-center gap-1.5">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/>
             </svg>
             <span id="btn-follow-label">追従 ON</span>
+          </button>
+
+          <!-- 地図タイル切替ボタン（表示されない場合のフォールバック兼手動切替） -->
+          <button id="btn-map-style" type="button" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-slate-900/90 text-slate-200 shadow-lg border border-slate-700 hover:bg-slate-800 active:scale-95 transition" title="地図タイルの種類を切替">
+            地図: <span id="map-style-label" class="text-cyan-300">Dark</span>
           </button>
 
           <!-- ズームイン / アウト -->
@@ -554,6 +571,8 @@
 
         btnFollow: document.getElementById('btn-follow'),
         btnFollowLabel: document.getElementById('btn-follow-label'),
+        btnMapStyle: document.getElementById('btn-map-style'),
+        mapStyleLabel: document.getElementById('map-style-label'),
         btnZoomIn: document.getElementById('btn-zoom-in'),
         btnZoomOut: document.getElementById('btn-zoom-out'),
         demoRouteBadge: document.getElementById('demo-route-badge'),
@@ -561,264 +580,340 @@
       };
 
       // ==========================================
-      // 4. ユーティリティ関数 & PWAアイコン・マニフェスト動的生成
+      // 4. ユーティリティ関数 & PWAアイコン・マニフェスト自動生成
       // ==========================================
 
-      /**
-       * オフスクリーンCanvasで未来的なダークスピードメーターHUDアイコンを描画しPNG Data URIを返す
-       */
-      function generateHudIconPng(size) {
-        const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext('2d');
-        const cx = size / 2;
-        const cy = size * 0.57;
-        const r = size * 0.36;
+      /** トースト通知を表示（alert()の代替） */
+      function showToast(message, type = 'info') {
+        if (!el.toastContainer) return;
+        const colors = {
+          info: 'bg-slate-900/95 text-cyan-200 border-cyan-500/40',
+          success: 'bg-emerald-950/95 text-emerald-200 border-emerald-500/50',
+          warn: 'bg-amber-950/95 text-amber-200 border-amber-500/50',
+          error: 'bg-rose-950/95 text-rose-200 border-rose-500/50',
+        };
+        const toast = document.createElement('div');
+        toast.className = `px-4 py-2.5 rounded-2xl border text-xs sm:text-sm font-semibold shadow-2xl backdrop-blur-md text-center transition-all duration-300 opacity-0 -translate-y-2 ${colors[type] || colors.info}`;
+        toast.textContent = message;
+        el.toastContainer.appendChild(toast);
 
-        // 背景（深いブラック〜ダークスレートグラデーション）
-        const bgGrad = ctx.createLinearGradient(0, 0, size, size);
-        bgGrad.addColorStop(0, '#0b101b');
-        bgGrad.addColorStop(1, '#05070a');
-        ctx.fillStyle = bgGrad;
-        ctx.fillRect(0, 0, size, size);
+        requestAnimationFrame(() => {
+          toast.classList.remove('opacity-0', '-translate-y-2');
+        });
 
-        // 微細な外枠リング
-        ctx.strokeStyle = 'rgba(6, 182, 212, 0.25)';
-        ctx.lineWidth = Math.max(2, size * 0.015);
-        ctx.beginPath();
-        ctx.arc(cx, size / 2, size * 0.45, 0, Math.PI * 2);
-        ctx.stroke();
-
-        // スピードメーター背景アーク
-        ctx.lineCap = 'round';
-        ctx.lineWidth = size * 0.085;
-        ctx.strokeStyle = '#162032';
-        ctx.beginPath();
-        ctx.arc(cx, cy, r, Math.PI * 0.85, Math.PI * 2.15, false);
-        ctx.stroke();
-
-        // 光るシアンのスピードアーク
-        ctx.save();
-        ctx.shadowColor = '#06b6d4';
-        ctx.shadowBlur = size * 0.06;
-        const arcGrad = ctx.createLinearGradient(cx - r, cy, cx + r, cy);
-        arcGrad.addColorStop(0, '#06b6d4');
-        arcGrad.addColorStop(0.65, '#22d3ee');
-        arcGrad.addColorStop(1, '#10b981');
-        ctx.strokeStyle = arcGrad;
-        ctx.beginPath();
-        ctx.arc(cx, cy, r, Math.PI * 0.85, Math.PI * 1.82, false);
-        ctx.stroke();
-        ctx.restore();
-
-        // 針（ニードル）
-        const needleAngle = Math.PI * 1.82;
-        const nx = cx + Math.cos(needleAngle) * (r * 0.88);
-        const ny = cy + Math.sin(needleAngle) * (r * 0.88);
-        ctx.save();
-        ctx.shadowColor = '#22d3ee';
-        ctx.shadowBlur = size * 0.04;
-        ctx.strokeStyle = '#f8fafc';
-        ctx.lineWidth = size * 0.036;
-        ctx.beginPath();
-        ctx.moveTo(cx, cy);
-        ctx.lineTo(nx, ny);
-        ctx.stroke();
-        ctx.restore();
-
-        // 中心ピボット
-        ctx.fillStyle = '#06b6d4';
-        ctx.beginPath();
-        ctx.arc(cx, cy, size * 0.06, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(cx, cy, size * 0.03, 0, Math.PI * 2);
-        ctx.fill();
-
-        // 下部「HUD」テキスト
-        ctx.fillStyle = '#e2e8f0';
-        ctx.font = `800 ${Math.round(size * 0.145)}px "JetBrains Mono", monospace`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('HUD', cx, size * 0.84);
-
-        return canvas.toDataURL('image/png');
+        setTimeout(() => {
+          toast.classList.add('opacity-0', '-translate-y-2');
+          setTimeout(() => toast.remove(), 300);
+        }, 2800);
       }
 
-      /**
-       * apple-touch-icon と Web App Manifest を同期的に生成・注入
-       */
-      let generatedIcon180 = '';
-      function initPwaResources() {
-        try {
-          generatedIcon180 = generateHudIconPng(180);
-          const icon512 = generateHudIconPng(512);
+      /** 2点間の距離（km）をハーバーサイン公式で計算 */
+      function calcDistanceKm(lat1, lon1, lat2, lon2) {
+        const R = 6371;
+        const toRad = (deg) => (deg * Math.PI) / 180;
+        const dLat = toRad(lat2 - lat1);
+        const dLon = toRad(lon2 - lon1);
+        const a =
+          Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+          Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+          Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        return R * c;
+      }
 
-          // apple-touch-icon (180x180) を <head> に注入
+      /** 2点間の方位角（0〜360度）を計算 */
+      function calcBearing(lat1, lon1, lat2, lon2) {
+        const toRad = (deg) => (deg * Math.PI) / 180;
+        const toDeg = (rad) => (rad * 180) / Math.PI;
+        const y = Math.sin(toRad(lon2 - lon1)) * Math.cos(toRad(lat2));
+        const x =
+          Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+          Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lon2 - lon1));
+        return (toDeg(Math.atan2(y, x)) + 360) % 360;
+      }
+
+      /** 方位角を日本語の8方位に変換 */
+      function degToCardinal(deg) {
+        const dirs = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'];
+        const idx = Math.round((((deg % 360) + 360) % 360) / 45) % 8;
+        return dirs[idx];
+      }
+
+      /** 現在時刻を HH:MM:SS 形式で返す */
+      function formatTimeNow() {
+        const now = new Date();
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+      }
+
+      /** Canvasで専用アプリアイコンPNG（Data URL）を生成 */
+      function generateHudIconDataUrl(size) {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return null;
+
+          // 背景
+          ctx.fillStyle = '#05070a';
+          ctx.fillRect(0, 0, size, size);
+
+          const cx = size / 2;
+          const cy = size * 0.58;
+          const r = size * 0.35;
+
+          // 背景アーク
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, Math.PI * 0.85, Math.PI * 2.15);
+          ctx.strokeStyle = '#162032';
+          ctx.lineWidth = size * 0.08;
+          ctx.lineCap = 'round';
+          ctx.stroke();
+
+          // アクティブアーク（シアン）
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, Math.PI * 0.85, Math.PI * 1.75);
+          ctx.strokeStyle = '#06b6d4';
+          ctx.lineWidth = size * 0.08;
+          ctx.lineCap = 'round';
+          ctx.stroke();
+
+          // 針
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx + r * 0.72, cy - r * 0.62);
+          ctx.strokeStyle = '#22d3ee';
+          ctx.lineWidth = size * 0.04;
+          ctx.lineCap = 'round';
+          ctx.stroke();
+
+          // 中央ピボット
+          ctx.beginPath();
+          ctx.arc(cx, cy, size * 0.055, 0, Math.PI * 2);
+          ctx.fillStyle = '#f8fafc';
+          ctx.fill();
+
+          // テキスト
+          ctx.fillStyle = '#e2e8f0';
+          ctx.font = `800 ${Math.round(size * 0.145)}px monospace`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('HUD', cx, size * 0.85);
+
+          return canvas.toDataURL('image/png');
+        } catch (e) {
+          return null;
+        }
+      }
+
+      const generatedIcon180 = generateHudIconDataUrl(180);
+      const generatedIcon512 = generateHudIconDataUrl(512);
+
+      // iOS用 apple-touch-icon と Web App Manifest を動的に適用
+      (function initPwaAssets() {
+        if (generatedIcon180) {
           const touchIcon = document.createElement('link');
           touchIcon.rel = 'apple-touch-icon';
           touchIcon.sizes = '180x180';
           touchIcon.href = generatedIcon180;
           document.head.appendChild(touchIcon);
-
-          // Web App Manifest (Data URI JSON) を <head> に注入
-          const manifestObj = {
-            name: 'DRIVE HUD - 車載デジタルダッシュボード',
-            short_name: 'CAR HUD',
-            start_url: '.',
-            display: 'standalone',
-            background_color: '#05070a',
-            theme_color: '#05070a',
-            orientation: 'any',
-            icons: [
-              { src: generatedIcon180, sizes: '180x180', type: 'image/png' },
-              { src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
-            ]
-          };
-          const manifestLink = document.createElement('link');
-          manifestLink.rel = 'manifest';
-          manifestLink.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifestObj));
-          document.head.appendChild(manifestLink);
-
-          // モーダル内のプレビュー画像にセット
           if (el.pwaIconPreview) {
             el.pwaIconPreview.src = generatedIcon180;
           }
-        } catch (err) {
-          console.warn('PWAリソース生成エラー:', err);
         }
+
+        try {
+          const manifest = {
+            name: 'DRIVE HUD - 車載速度計・標高・現在地',
+            short_name: 'CAR HUD',
+            display: 'standalone',
+            background_color: '#05070a',
+            theme_color: '#05070a',
+            start_url: './',
+            icons: [
+              ...(generatedIcon180 ? [{ src: generatedIcon180, sizes: '180x180', type: 'image/png' }] : []),
+              ...(generatedIcon512 ? [{ src: generatedIcon512, sizes: '512x512', type: 'image/png' }] : []),
+            ],
+          };
+          const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+          const manifestLink = document.createElement('link');
+          manifestLink.rel = 'manifest';
+          manifestLink.href = URL.createObjectURL(blob);
+          document.head.appendChild(manifestLink);
+        } catch (e) {}
 
         // 現在の起動モード判定
-        const isStandalone = window.navigator.standalone === true ||
-                             (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+        const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
         if (el.pwaModeBadge) {
           if (isStandalone) {
-            el.pwaModeBadge.textContent = '全画面PWAモードで起動中';
-            el.pwaModeBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+            el.pwaModeBadge.textContent = '全画面アプリ（PWA）起動中';
+            el.pwaModeBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-950 text-emerald-300 border border-emerald-500/40';
           } else {
             el.pwaModeBadge.textContent = 'ブラウザ表示中';
-            el.pwaModeBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700';
+            el.pwaModeBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-800 text-slate-200 border border-slate-700';
           }
         }
-      }
-
-      // ページ読み込み時に即座にPWA設定を注入
-      initPwaResources();
-
-      /** トースト通知を表示（alertの代替） */
-      function showToast(message, type = 'info') {
-        const colors = {
-          info: 'bg-slate-900/95 border-cyan-500/50 text-cyan-200',
-          success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200',
-          warn: 'bg-amber-950/95 border-amber-500/50 text-amber-200',
-          error: 'bg-rose-950/95 border-rose-500/50 text-rose-200',
-        };
-        const toast = document.createElement('div');
-        toast.className = `px-4 py-2.5 rounded-2xl border shadow-xl text-xs sm:text-sm font-semibold backdrop-blur-md transition-all duration-300 opacity-0 translate-y-[-8px] ${colors[type] || colors.info}`;
-        toast.textContent = message;
-        el.toastContainer.appendChild(toast);
-
-        requestAnimationFrame(() => {
-          toast.classList.remove('opacity-0', 'translate-y-[-8px]');
-        });
-
-        setTimeout(() => {
-          toast.classList.add('opacity-0', 'translate-y-[-8px]');
-          setTimeout(() => toast.remove(), 300);
-        }, 3200);
-      }
-
-      /** 2点間の距離を計算（Haversine公式、戻り値: km） */
-      function calcDistanceKm(lat1, lon1, lat2, lon2) {
-        const R = 6371;
-        const dLat = (lat2 - lat1) * Math.PI / 180;
-        const dLon = (lon2 - lon1) * Math.PI / 180;
-        const a = Math.sin(dLat / 2) ** 2 +
-                  Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-                  Math.sin(dLon / 2) ** 2;
-        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-      }
-
-      /** 2点間の方位角を計算（0〜360度） */
-      function calcBearing(lat1, lon1, lat2, lon2) {
-        const phi1 = lat1 * Math.PI / 180;
-        const phi2 = lat2 * Math.PI / 180;
-        const dLon = (lon2 - lon1) * Math.PI / 180;
-        const y = Math.sin(dLon) * Math.cos(phi2);
-        const x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLon);
-        return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
-      }
-
-      /** 角度を8方位ラベルに変換 */
-      function degToCardinal(deg) {
-        if (deg === null || deg === undefined || Number.isNaN(deg)) return '--';
-        const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-        const idx = Math.round(((deg % 360) / 45)) % 8;
-        return dirs[idx];
-      }
-
-      /** 現在時刻を HH:MM:SS で返す */
-      function formatTimeNow() {
-        const now = new Date();
-        return now.toLocaleTimeString('ja-JP', { hour12: false });
-      }
+      })();
 
       // ==========================================
-      // 5. Leaflet ダークマップ初期化
+      // 5. Leaflet ダークマップ初期化（自動フォールバック・リサイズ監視付き）
       // ==========================================
       const defaultPos = [36.3965, 138.2500]; // 初期位置：長野県上田市
-      const map = L.map('map', {
-        center: defaultPos,
-        zoom: 14,
-        zoomControl: false, // カスタムボタンを使用
-        attributionControl: true
-      });
 
-      // CartoDB Dark Matter タイル（夜間車載向けダークテーマ）
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-        attribution: '&copy; OpenStreetMap &copy; CARTO',
-        subdomains: 'abcd',
-        maxZoom: 19
-      }).addTo(map);
-
-      // 現在地カスタムマーカー（パルス＋方向矢印）
-      const vehicleIcon = L.divIcon({
-        className: 'custom-vehicle-marker',
-        html: `
-          <div class="relative w-8 h-8 flex items-center justify-center">
-            <div class="absolute w-7 h-7 rounded-full bg-cyan-400/40 marker-pulse"></div>
-            <div id="marker-arrow" class="relative w-5 h-5 rounded-full bg-cyan-400 border-2 border-white shadow-[0_0_12px_#22d3ee] flex items-center justify-center transition-transform duration-200">
-              <div class="w-0 h-0 border-l-[4px] border-l-transparent border-r-[4px] border-r-transparent border-b-[7px] border-b-slate-950 -mt-0.5"></div>
-            </div>
-          </div>
-        `,
-        iconSize: [32, 32],
-        iconAnchor: [16, 16]
-      });
-
-      const vehicleMarker = L.marker(defaultPos, { icon: vehicleIcon }).addTo(map);
-      const trackPolyline = L.polyline([], {
-        color: '#06b6d4',
-        weight: 4,
-        opacity: 0.75
-      }).addTo(map);
-
-      // ユーザーが手動で地図をドラッグしたら自動追従をOFFにする
-      map.on('dragstart', () => {
-        if (state.autoFollow) {
-          setAutoFollow(false);
-          showToast('地図の自動追従をOFFにしました', 'info');
+      // 地図タイルプロバイダー定義（接続不可時に自動で次へ切替）
+      const MAP_PROVIDERS = [
+        {
+          id: 'carto',
+          label: 'Dark',
+          url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+          options: {
+            attribution: '&copy; OpenStreetMap &copy; CARTO',
+            subdomains: 'abcd',
+            maxZoom: 19
+          },
+          darkFilter: false
+        },
+        {
+          id: 'osm',
+          label: 'OSM',
+          url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+          options: {
+            attribution: '&copy; OpenStreetMap contributors',
+            maxZoom: 19
+          },
+          darkFilter: true
+        },
+        {
+          id: 'gsi',
+          label: '地理院',
+          url: 'https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png',
+          options: {
+            attribution: '&copy; 国土地理院',
+            maxZoom: 18
+          },
+          darkFilter: true
         }
-      });
+      ];
+
+      let currentProviderIndex = 0;
+      let activeTileLayer = null;
+      let map = null;
+      let vehicleMarker = null;
+      let trackPolyline = null;
+
+      function switchMapProvider(index, { isAutoFallback = false } = {}) {
+        if (!map) return;
+        currentProviderIndex = index % MAP_PROVIDERS.length;
+        const provider = MAP_PROVIDERS[currentProviderIndex];
+
+        if (activeTileLayer) {
+          map.removeLayer(activeTileLayer);
+        }
+
+        const mapEl = document.getElementById('map');
+        if (provider.darkFilter) {
+          mapEl.classList.add('map-dark-filter');
+        } else {
+          mapEl.classList.remove('map-dark-filter');
+        }
+
+        if (el.mapStyleLabel) {
+          el.mapStyleLabel.textContent = provider.label;
+        }
+
+        let tileLoaded = false;
+        let tileErrorCount = 0;
+        let fallbackTriggered = false;
+
+        activeTileLayer = L.tileLayer(provider.url, provider.options);
+        activeTileLayer.on('tileload', () => {
+          tileLoaded = true;
+        });
+        activeTileLayer.on('tileerror', () => {
+          tileErrorCount += 1;
+          // 1枚も読み込めず連続エラーになった場合、次のタイルサーバーへ自動切替
+          if (!tileLoaded && tileErrorCount >= 3 && !fallbackTriggered && currentProviderIndex < MAP_PROVIDERS.length - 1) {
+            fallbackTriggered = true;
+            const nextIdx = currentProviderIndex + 1;
+            switchMapProvider(nextIdx, { isAutoFallback: true });
+          }
+        });
+        activeTileLayer.addTo(map);
+
+        if (isAutoFallback) {
+          showToast(`地図を「${provider.label}」に自動切替しました`, 'info');
+        }
+      }
+
+      if (typeof L !== 'undefined') {
+        map = L.map('map', {
+          center: defaultPos,
+          zoom: 14,
+          zoomControl: false, // カスタムボタンを使用
+          attributionControl: true
+        });
+
+        // 初期タイル読み込み
+        switchMapProvider(0);
+
+        // 現在地カスタムマーカー（パルス＋方向矢印）
+        const vehicleIcon = L.divIcon({
+          className: 'custom-vehicle-marker',
+          html: `
+            <div class="relative w-8 h-8 flex items-center justify-center">
+              <div class="absolute w-7 h-7 rounded-full bg-cyan-400/40 marker-pulse"></div>
+              <div id="marker-arrow" class="relative w-5 h-5 rounded-full bg-cyan-400 border-2 border-white shadow-[0_0_12px_#22d3ee] flex items-center justify-center transition-transform duration-200">
+                <div class="w-0 h-0 border-l-[4px] border-l-transparent border-r-[4px] border-r-transparent border-b-[7px] border-b-slate-950 -mt-0.5"></div>
+              </div>
+            </div>
+          `,
+          iconSize: [32, 32],
+          iconAnchor: [16, 16]
+        });
+
+        vehicleMarker = L.marker(defaultPos, { icon: vehicleIcon }).addTo(map);
+        trackPolyline = L.polyline([], {
+          color: '#06b6d4',
+          weight: 4,
+          opacity: 0.75
+        }).addTo(map);
+
+        // ユーザーが手動で地図をドラッグしたら自動追従をOFFにする
+        map.on('dragstart', () => {
+          if (state.autoFollow) {
+            setAutoFollow(false);
+            showToast('地図の自動追従をOFFにしました', 'info');
+          }
+        });
+
+        // コンテナサイズ確定・変更時にLeafletを自動再描画（Tailwind CDN遅延による真っ暗表示を防止）
+        if (typeof ResizeObserver !== 'undefined' && el.mapPanel) {
+          const mapResizeObserver = new ResizeObserver(() => {
+            if (state.mapVisible && map) {
+              map.invalidateSize({ animate: false });
+            }
+          });
+          mapResizeObserver.observe(el.mapPanel);
+        }
+        window.addEventListener('load', () => {
+          if (state.mapVisible && map) {
+            setTimeout(() => map.invalidateSize({ animate: false }), 250);
+          }
+        });
+      } else {
+        const mapEl = document.getElementById('map');
+        if (mapEl) {
+          mapEl.innerHTML = '<div class="w-full h-full min-h-[320px] flex items-center justify-center p-6 text-center text-xs sm:text-sm text-slate-400">地図ライブラリ（Leaflet）の読み込みに失敗しました。通信環境を確認して再読み込みしてください。</div>';
+        }
+      }
 
       function setAutoFollow(enabled) {
         state.autoFollow = enabled;
         if (enabled) {
           el.btnFollow.className = 'px-3 py-2 rounded-xl text-xs font-bold bg-cyan-500/90 text-slate-950 shadow-lg border border-cyan-300/50 active:scale-95 transition flex items-center gap-1.5';
           el.btnFollowLabel.textContent = '追従 ON';
-          if (state.lastLat !== null && state.lastLon !== null) {
+          if (map && state.lastLat !== null && state.lastLon !== null) {
             map.panTo([state.lastLat, state.lastLon], { animate: true });
           }
         } else {
@@ -862,6 +957,7 @@
 
           // 再表示時にLeafletのサイズ再計算と現在地センタリングを実行（タイル欠け防止）
           setTimeout(() => {
+            if (!map) return;
             map.invalidateSize();
             const targetLatLng = (state.lastLat !== null && state.lastLon !== null)
               ? [state.lastLat, state.lastLon]
@@ -1109,15 +1205,17 @@
 
         // 地図マーカーと軌跡更新
         const latLng = [lat, lon];
-        vehicleMarker.setLatLng(latLng);
-        trackPolyline.addLatLng(latLng);
-        // 軌跡が長くなりすぎないよう直近300点に制限
-        const pts = trackPolyline.getLatLngs();
-        if (pts.length > 300) {
-          trackPolyline.setLatLngs(pts.slice(pts.length - 300));
+        if (vehicleMarker && trackPolyline) {
+          vehicleMarker.setLatLng(latLng);
+          trackPolyline.addLatLng(latLng);
+          // 軌跡が長くなりすぎないよう直近300点に制限
+          const pts = trackPolyline.getLatLngs();
+          if (pts.length > 300) {
+            trackPolyline.setLatLngs(pts.slice(pts.length - 300));
+          }
         }
 
-        if (state.autoFollow && state.mapVisible) {
+        if (map && state.autoFollow && state.mapVisible) {
           map.panTo(latLng, { animate: true, duration: 0.4 });
         }
 
@@ -1225,14 +1323,14 @@
         state.demoProgress = 0;
         state.lastLat = null;
         state.lastLon = null;
-        trackPolyline.setLatLngs([]);
+        if (trackPolyline) trackPolyline.setLatLngs([]);
 
         setStatus('demo', 'デモ走行中');
         el.btnDemoLabel.textContent = 'デモ停止';
         el.btnDemo.classList.add('bg-amber-500/30', 'border-amber-400');
         el.demoRouteBadge.classList.remove('hidden');
         setAutoFollow(true);
-        map.setView([DEMO_WAYPOINTS[0].lat, DEMO_WAYPOINTS[0].lon], 14);
+        if (map) map.setView([DEMO_WAYPOINTS[0].lat, DEMO_WAYPOINTS[0].lon], 14);
         showToast('デモ走行を開始（上田市街 → 菅平高原）', 'warn');
 
         // 500msごとに滑らかに補間して移動
@@ -1241,7 +1339,7 @@
           state.demoProgress += 0.045;
           if (state.demoProgress >= maxIdx) {
             state.demoProgress = 0; // ループ走行
-            trackPolyline.setLatLngs([]);
+            if (trackPolyline) trackPolyline.setLatLngs([]);
           }
 
           const idx = Math.floor(state.demoProgress);
@@ -1390,7 +1488,7 @@
         state.maxSpeedKmh = 0;
         el.tripDistance.textContent = '0.0';
         el.maxSpeed.textContent = '0';
-        trackPolyline.setLatLngs([]);
+        if (trackPolyline) trackPolyline.setLatLngs([]);
         showToast('トリップ距離と最高速度をリセットしました', 'info');
       });
 
@@ -1420,10 +1518,17 @@
         setAutoFollow(!state.autoFollow);
       });
 
-      el.btnZoomIn.addEventListener('click', () => map.zoomIn());
-      el.btnZoomOut.addEventListener('click', () => map.zoomOut());
+      if (el.btnMapStyle) {
+        el.btnMapStyle.addEventListener('click', () => {
+          const nextIdx = (currentProviderIndex + 1) % MAP_PROVIDERS.length;
+          switchMapProvider(nextIdx, { isAutoFallback: false });
+          showToast(`地図を「${MAP_PROVIDERS[nextIdx].label}」に切り替えました`, 'info');
+        });
+      }
 
-      // PWAガイドモーダル開閉 & アイコンダウンロード
+      el.btnZoomIn.addEventListener('click', () => { if (map) map.zoomIn(); });
+      el.btnZoomOut.addEventListener('click', () => { if (map) map.zoomOut(); });
+
       el.btnPwaInfo.addEventListener('click', () => {
         el.pwaModal.classList.remove('hidden');
       });
@@ -1451,7 +1556,7 @@
 
       // 画面リサイズ・回転時にLeaflet地図サイズを再計算
       window.addEventListener('resize', () => {
-        if (state.mapVisible) {
+        if (state.mapVisible && map) {
           setTimeout(() => map.invalidateSize(), 200);
         }
       });
