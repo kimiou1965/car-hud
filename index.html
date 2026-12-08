@@ -489,6 +489,7 @@
         lastGeocodeTime: 0,
         lastGeocodeLat: null,
         lastGeocodeLon: null,
+        placeRequestId: 0,
         lastGsiTime: 0,
         lastGsiLat: null,
         lastGsiLon: null,
@@ -1076,27 +1077,24 @@
           strokeColor = '#f59e0b';
           glowColor = 'rgba(245,158,11,0.55)';
         }
-        el.speedArc.style.stroke = strokeColor;
+        el.speedArc.setAttribute('stroke', strokeColor);
         el.speedArc.style.filter = `drop-shadow(0 0 8px ${glowColor})`;
       }
 
-      /** 標高表示UIを更新 */
+      /** 標高表示（国土地理院API優先 / GPS高度フォールバック）を更新 */
       function updateAltitudeUI() {
-        const gpsAlt = state.latestGpsAlt;
-        const gsiAlt = state.latestGsiAlt;
-
-        el.gpsAltRaw.textContent = gpsAlt !== null ? `${Math.round(gpsAlt)} m` : '-- m';
+        el.gpsAltRaw.textContent = state.latestGpsAlt !== null ? `${Math.round(state.latestGpsAlt)} m` : '-- m';
         el.gpsAltAcc.textContent = state.latestGpsAltAcc !== null ? `±${Math.round(state.latestGpsAltAcc)} m` : '±-- m';
-        el.gsiAltRaw.textContent = gsiAlt !== null ? `${Math.round(gsiAlt)} m` : '-- m';
+        el.gsiAltRaw.textContent = state.latestGsiAlt !== null ? `${Math.round(state.latestGsiAlt)} m` : '-- m';
 
-        if (state.altMode === 'auto' && gsiAlt !== null) {
-          el.altitudeValue.textContent = Math.round(gsiAlt);
+        if (state.altMode === 'auto' && state.latestGsiAlt !== null) {
+          el.altitudeValue.textContent = Math.round(state.latestGsiAlt);
           el.altSourceBadge.textContent = '国土地理院API';
           el.altSourceBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
-        } else if (gpsAlt !== null) {
-          el.altitudeValue.textContent = Math.round(gpsAlt);
+        } else if (state.latestGpsAlt !== null) {
+          el.altitudeValue.textContent = Math.round(state.latestGpsAlt);
           el.altSourceBadge.textContent = state.mode === 'demo' ? 'デモ高度' : 'GPS高度';
-          el.altSourceBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/40';
+          el.altSourceBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30';
         } else {
           el.altitudeValue.textContent = '--';
           el.altSourceBadge.textContent = '取得待機中';
@@ -1104,15 +1102,15 @@
         }
       }
 
-      /** 国土地理院 標高APIから標高を取得（フォールバック付き） */
+      /** 国土地理院 標高API（無料・APIキー不要）から正確な標高を取得 */
       async function fetchGsiElevation(lat, lon) {
         const now = Date.now();
-        // 負荷軽減：前回から10秒未満かつ50m未満の移動ならスキップ
-        if (state.lastGsiLat !== null && (now - state.lastGsiTime < 10000)) {
+        if (state.lastGsiLat !== null) {
           const distM = calcDistanceKm(state.lastGsiLat, state.lastGsiLon, lat, lon) * 1000;
-          if (distM < 50) return;
+          if ((now - state.lastGsiTime < 10000) && distM < 50) {
+            return;
+          }
         }
-
         state.lastGsiTime = now;
         state.lastGsiLat = lat;
         state.lastGsiLon = lon;
@@ -1120,64 +1118,122 @@
         try {
           const url = `https://cyberjapandata2.gsi.go.jp/general/dem/scripts/getelevation.php?lon=${lon.toFixed(6)}&lat=${lat.toFixed(6)}&outtype=JSON`;
           const res = await fetch(url);
-          if (!res.ok) throw new Error('GSI API error');
+          if (!res.ok) return;
           const data = await res.json();
-          if (data && typeof data.elevation === 'number') {
-            state.latestGsiAlt = data.elevation;
+          if (data && data.elevation !== '-----' && !Number.isNaN(Number(data.elevation))) {
+            state.latestGsiAlt = Number(data.elevation);
             updateAltitudeUI();
           }
         } catch (err) {
-          // 通信不可やCORSエラー時は自動でGPS高度にフォールバック
-          console.warn('国土地理院API取得失敗（GPS高度を使用します）:', err.message);
+          // 通信エラー時はGPS高度に自動フォールバックするため無視
         }
       }
 
-      /** OpenStreetMap Nominatim 逆ジオコーディングで日本語地名を取得 */
+      /** 逆ジオコーディングで日本語地名を取得（国土地理院＋OpenStreetMap＋BigDataCloudフォールバック） */
       async function fetchPlaceName(lat, lon, force = false, fallbackLabel = null) {
         const now = Date.now();
         if (!force && state.lastGeocodeLat !== null) {
           const distM = calcDistanceKm(state.lastGeocodeLat, state.lastGeocodeLon, lat, lon) * 1000;
-          if ((now - state.lastGeocodeTime < 15000) && distM < 150) {
+          if ((now - state.lastGeocodeTime < 8000) && distM < 80) {
             return;
           }
         }
 
-        state.lastGeocodeTime = now;
-        state.lastGeocodeLat = lat;
-        state.lastGeocodeLon = lon;
+        const reqId = ++state.placeRequestId;
         el.refreshIcon.classList.add('animate-spin');
+        if (force) {
+          el.placeUpdatedAt.textContent = '住所取得中...';
+        }
+
+        // 1. 国土地理院 逆ジオコーディング（日本国内の正確な町名・大字を取得）
+        const gsiPromise = fetch(
+          `https://mreversegeocoder.gsi.go.jp/reverse-geocoder/LonLatToAddress?lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`
+        ).then((res) => (res.ok ? res.json() : null)).catch(() => null);
+
+        // 2. OpenStreetMap Nominatim（zoom=18 で詳細住所を取得）
+        const nomPromise = fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}&zoom=18&addressdetails=1&accept-language=ja`,
+          { headers: { 'Accept': 'application/json' } }
+        ).then((res) => (res.ok ? res.json() : null)).catch(() => null);
 
         try {
-          const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}&zoom=16&addressdetails=1&accept-language=ja`;
-          const res = await fetch(url, {
-            headers: { 'Accept': 'application/json' }
-          });
-          if (!res.ok) throw new Error('Nominatim error');
-          const data = await res.json();
-          const addr = data.address || {};
+          const [gsiData, nomData] = await Promise.all([gsiPromise, nomPromise]);
+          if (reqId !== state.placeRequestId) return; // より新しいリクエストがあれば破棄
 
-          // 日本の住所として自然な順番に組み立て
-          const pref = addr.province || addr.state || '';
-          const city = addr.city || addr.town || addr.village || addr.county || '';
-          const area = addr.suburb || addr.quarter || addr.neighbourhood || addr.road || '';
-          const formatted = [pref, city, area].filter(Boolean).join(' ');
+          let pref = '';
+          let city = '';
+          let area = '';
+
+          if (nomData && nomData.address) {
+            const addr = nomData.address;
+            pref = addr.province || addr.state || '';
+            const mainCity = addr.city || addr.town || addr.village || addr.county || '';
+            const ward = addr.city_district || '';
+            city = ward && mainCity && !mainCity.includes(ward) ? `${mainCity}${ward}` : (mainCity || ward);
+            area = addr.quarter || addr.neighbourhood || addr.suburb || addr.hamlet || '';
+          }
+
+          // Nominatimが失敗・空の場合はBigDataCloud（無料・APIキー不要）で都道府県・市区町村を補完
+          if (!pref && !city) {
+            try {
+              const bdcRes = await fetch(
+                `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat.toFixed(6)}&longitude=${lon.toFixed(6)}&localityLanguage=ja`
+              );
+              if (bdcRes.ok) {
+                const bdc = await bdcRes.json();
+                pref = bdc.principalSubdivision || '';
+                city = bdc.city || bdc.locality || '';
+              }
+            } catch (e) {}
+          }
+
+          if (reqId !== state.placeRequestId) return;
+
+          // 国土地理院の町名・大字（lv01Nm）が取得できた場合はそちらを優先（日本国内で最も正確）
+          const gsiTown = (gsiData && gsiData.results && gsiData.results.lv01Nm && gsiData.results.lv01Nm !== '―')
+            ? gsiData.results.lv01Nm
+            : '';
+          const finalArea = gsiTown || area;
+
+          // 重複を除いて自然な日本語住所に組み立て
+          const parts = [];
+          if (pref) parts.push(pref);
+          if (city && city !== pref) parts.push(city);
+          if (finalArea && finalArea !== city && !city.endsWith(finalArea)) {
+            parts.push(finalArea);
+          }
+          const formatted = parts.join(' ');
 
           if (formatted) {
+            state.lastGeocodeTime = Date.now();
+            state.lastGeocodeLat = lat;
+            state.lastGeocodeLon = lon;
             el.placeName.textContent = formatted;
-            el.placeUpdatedAt.textContent = `更新: ${formatTimeNow()}`;
+            el.placeUpdatedAt.textContent = `更新: ${formatTimeNow()}${gsiTown ? ' (地理院)' : ''}`;
+            if (force) showToast('現在地の住所を更新しました', 'success');
           } else if (fallbackLabel) {
             el.placeName.textContent = fallbackLabel;
-            el.placeUpdatedAt.textContent = `更新: ${formatTimeNow()}`;
+            el.placeUpdatedAt.textContent = `デモ更新: ${formatTimeNow()}`;
+          } else {
+            throw new Error('住所データが空でした');
           }
         } catch (err) {
+          if (reqId !== state.placeRequestId) return;
+          // 失敗時はキャッシュをリセットして次回すぐ再試行できるようにする
+          state.lastGeocodeTime = 0;
+          state.lastGeocodeLat = null;
+          state.lastGeocodeLon = null;
           if (fallbackLabel) {
             el.placeName.textContent = fallbackLabel;
             el.placeUpdatedAt.textContent = `デモ更新: ${formatTimeNow()}`;
           } else if (force) {
-            showToast('地名の取得に失敗しました（通信環境を確認してください）', 'warn');
+            el.placeUpdatedAt.textContent = '取得失敗';
+            showToast('住所の取得に失敗しました（通信環境を確認してください）', 'warn');
           }
         } finally {
-          el.refreshIcon.classList.remove('animate-spin');
+          if (reqId === state.placeRequestId) {
+            el.refreshIcon.classList.remove('animate-spin');
+          }
         }
       }
 
@@ -1270,6 +1326,20 @@
           setStatus('error', '測位エラー');
           return;
         }
+
+        // デモ走行や前回のキャッシュをリセットして最新の現在地・住所を確実に取得する
+        state.lastLat = null;
+        state.lastLon = null;
+        state.lastGeocodeTime = 0;
+        state.lastGeocodeLat = null;
+        state.lastGeocodeLon = null;
+        state.lastGsiTime = 0;
+        state.lastGsiLat = null;
+        state.lastGsiLon = null;
+        state.latestGsiAlt = null;
+        if (trackPolyline) trackPolyline.setLatLngs([]);
+        el.placeName.textContent = '現在地の住所を取得中...';
+        el.placeUpdatedAt.textContent = '測位中';
 
         el.guideBanner.classList.add('hidden');
         state.mode = 'gps';
