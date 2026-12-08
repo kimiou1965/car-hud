@@ -406,7 +406,10 @@
 
         <!-- 緯度・経度 -->
         <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-slate-400">
-          <div id="lat-lon-text" class="tabular-nums">LAT: --.----- / LON: ---.-----</div>
+          <div class="space-y-0.5">
+            <div id="lat-lon-text" class="tabular-nums">LAT: --.----- / LON: ---.-----</div>
+            <div id="lat-lon-dms-text" class="tabular-nums text-[11px] text-cyan-300/90">北緯 --°--'--&quot; / 東経 ---°--'--&quot;</div>
+          </div>
           <div id="place-updated-at" class="text-[11px] text-slate-500">未更新</div>
         </div>
       </div>
@@ -565,6 +568,7 @@
 
         placeName: document.getElementById('place-name'),
         latLonText: document.getElementById('lat-lon-text'),
+        latLonDmsText: document.getElementById('lat-lon-dms-text'),
         placeUpdatedAt: document.getElementById('place-updated-at'),
         btnRefreshPlace: document.getElementById('btn-refresh-place'),
         refreshIcon: document.getElementById('refresh-icon'),
@@ -644,6 +648,30 @@
         const now = new Date();
         const pad = (n) => String(n).padStart(2, '0');
         return `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+      }
+
+      /** 10進法の緯度・経度をiPhoneコンパスと同じ度・分・秒（60進法）文字列に変換 */
+      function formatCoordDms(deg, isLat) {
+        const dir = isLat ? (deg >= 0 ? '北緯' : '南緯') : (deg >= 0 ? '東経' : '西経');
+        const abs = Math.abs(deg);
+        const d = Math.floor(abs);
+        const minFloat = (abs - d) * 60;
+        const m = Math.floor(minFloat);
+        const s = Math.round((minFloat - m) * 60);
+        // 秒の丸め処理（60秒になった場合の繰り上がり補正）
+        let finalD = d;
+        let finalM = m;
+        let finalS = s;
+        if (finalS === 60) {
+          finalS = 0;
+          finalM += 1;
+        }
+        if (finalM === 60) {
+          finalM = 0;
+          finalD += 1;
+        }
+        const pad2 = (n) => String(n).padStart(2, '0');
+        return `${dir} ${finalD}°${pad2(finalM)}'${pad2(finalS)}"`;
       }
 
       /** Canvasで専用アプリアイコンPNG（Data URL）を生成 */
@@ -1190,8 +1218,11 @@
           }
         }
 
-        // 緯度・経度表示
+        // 緯度・経度表示（10進法 & コンパスと同じ度・分・秒表記）
         el.latLonText.textContent = `LAT: ${lat.toFixed(5)} / LON: ${lon.toFixed(5)}`;
+        if (el.latLonDmsText) {
+          el.latLonDmsText.textContent = `${formatCoordDms(lat, true)} / ${formatCoordDms(lon, false)}`;
+        }
 
         // 標高更新
         state.latestGpsAlt = altitude !== null && altitude !== undefined ? altitude : null;
