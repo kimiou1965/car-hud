@@ -1,0 +1,1366 @@
+<!DOCTYPE html>
+<html lang="ja" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>DRIVE HUD - 車載速度計・標高・現在地</title>
+
+  <!-- iOS PWA / スタンドアロン全画面モード設定 -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="CAR HUD" />
+  <meta name="theme-color" content="#05070a" />
+
+  <!-- インラインSVGファビコン -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='38' fill='%2305070a'/%3E%3Cpath d='M32 120 A64 64 0 0 1 148 120' fill='none' stroke='%23162032' stroke-width='14' stroke-linecap='round'/%3E%3Cpath d='M32 120 A64 64 0 0 1 134 72' fill='none' stroke='%2306b6d4' stroke-width='14' stroke-linecap='round'/%3E%3Cline x1='90' y1='112' x2='128' y2='76' stroke='%2322d3ee' stroke-width='7' stroke-linecap='round'/%3E%3Ccircle cx='90' cy='112' r='9' fill='%23f8fafc'/%3E%3Ctext x='90' y='154' fill='%23e2e8f0' font-family='monospace' font-weight='800' font-size='26' text-anchor='middle' letter-spacing='3'%3EHUD%3C/text%3E%3C/svg%3E" />
+
+  <!-- Tailwind CSS (CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet.js (CDN) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Hiragino Sans', 'Meiryo', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            hud: {
+              bg: '#050608',
+              panel: '#0c0f14',
+              border: '#1b2230',
+              cyan: '#06b6d4',
+              emerald: '#10b981',
+              amber: '#f59e0b',
+              rose: '#f43f5e',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* ベーススタイルとセーフエリア対応（ノッチ / Dynamic Island / ホームインジケータ回避） */
+    html, body {
+      background-color: #05070a;
+      color: #f1f5f9;
+      margin: 0;
+      padding: 0;
+      min-height: 100dvh;
+      overscroll-behavior: none;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-touch-callout: none;
+    }
+
+    body {
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    .hud-header-safe {
+      padding-top: calc(0.625rem + env(safe-area-inset-top));
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* スピードメーターのアークアニメーション */
+    #speed-arc {
+      transition: stroke-dashoffset 0.25s ease-out, stroke 0.3s ease;
+    }
+
+    /* Leaflet ダークテーマ調整 */
+    .leaflet-container {
+      background: #080a0f !important;
+      font-family: 'Inter', sans-serif !important;
+    }
+    .leaflet-control-attribution {
+      background: rgba(5, 6, 8, 0.7) !important;
+      color: #64748b !important;
+      font-size: 9px !important;
+      border-top-left-radius: 6px;
+    }
+    .leaflet-control-attribution a {
+      color: #94a3b8 !important;
+    }
+
+    /* 現在地パルスアニメーション */
+    @keyframes hud-pulse {
+      0% { transform: scale(0.9); opacity: 0.9; }
+      70% { transform: scale(2.2); opacity: 0; }
+      100% { transform: scale(2.2); opacity: 0; }
+    }
+    .marker-pulse {
+      animation: hud-pulse 2s infinite ease-out;
+    }
+
+    /* カスタムスクロールバー非表示（スッキリさせるため） */
+    ::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #050608;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1e293b;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-hud-bg text-slate-100 select-none">
+
+  <!-- トースト通知エリア（alert()の代替） -->
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] flex flex-col gap-2 w-[92%] max-w-md pointer-events-none" style="top: calc(1rem + env(safe-area-inset-top));"></div>
+
+  <!-- ヘッダーバー -->
+  <header class="hud-header-safe w-full border-b border-hud-border bg-hud-panel/90 backdrop-blur-md px-3 pb-2.5 sm:px-5 flex flex-wrap items-center justify-between gap-2 sticky top-0 z-50">
+    <!-- 左：ロゴ & ステータスバッジ -->
+    <div class="flex items-center gap-2.5">
+      <div class="flex items-center gap-1.5">
+        <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_10px_#22d3ee]"></span>
+        <h1 class="font-mono font-extrabold tracking-wider text-sm sm:text-base text-slate-100">DRIVE HUD</h1>
+      </div>
+      <!-- ステータスバッジ -->
+      <div id="status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-800/90 text-slate-300 border border-slate-700">
+        <span id="status-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+        <span id="status-text">GPS待機中</span>
+      </div>
+    </div>
+
+    <!-- 右：コントロールボタン群 -->
+    <div class="flex items-center gap-1.5 sm:gap-2">
+      <!-- GPS開始/停止ボタン -->
+      <button id="btn-gps" type="button" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-500/25 active:scale-95 transition flex items-center gap-1.5">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 2v3m0 14v3m10-10h-3M5 12H2m15.364-5.364l-2.121 2.121M8.757 15.243l-2.121 2.121m10.728 0l-2.121-2.121M8.757 8.757L6.636 6.636M12 8a4 4 0 100 8 4 4 0 000-8z"/>
+        </svg>
+        <span id="btn-gps-label">GPS開始</span>
+      </button>
+
+      <!-- デモ走行ボタン -->
+      <button id="btn-demo" type="button" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-amber-500/15 text-amber-300 border border-amber-500/40 hover:bg-amber-500/25 active:scale-95 transition flex items-center gap-1.5">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/>
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+        </svg>
+        <span id="btn-demo-label">デモ走行</span>
+      </button>
+
+      <!-- スリープ防止（Wake Lock）ボタン -->
+      <button id="btn-wakelock" type="button" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 active:scale-95 transition flex items-center gap-1.5" title="画面スリープ防止">
+        <svg id="wakelock-icon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>
+        </svg>
+        <span id="wakelock-label" class="hidden sm:inline">スリープ防止 OFF</span>
+      </button>
+
+      <!-- PWAガイド・ステータスボタン -->
+      <button id="btn-pwa-info" type="button" class="px-2.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-800/90 text-cyan-300 border border-slate-700 hover:bg-slate-700 active:scale-95 transition flex items-center gap-1" title="全画面アプリ（PWA）設定ガイド">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+        </svg>
+        <span class="hidden sm:inline">PWA</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- PWA ステータス＆インストールガイドモーダル -->
+  <div id="pwa-modal" class="hidden fixed inset-0 z-[9998] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-3xl bg-hud-panel border border-hud-border shadow-2xl overflow-hidden">
+      <!-- モーダルヘッダー -->
+      <div class="px-5 py-4 border-b border-hud-border flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+          <h2 class="font-bold text-base text-white">全画面アプリ（PWA）ガイド</h2>
+        </div>
+        <button id="btn-close-pwa-modal" type="button" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center active:scale-95 transition" aria-label="閉じる">✕</button>
+      </div>
+
+      <!-- モーダル本体 -->
+      <div class="p-5 space-y-4">
+        <!-- 起動モード＆アイコンプレビュー -->
+        <div class="flex items-center gap-4 p-3.5 rounded-2xl bg-black/50 border border-slate-800">
+          <img id="pwa-icon-preview" alt="CAR HUD アプリアイコン" class="w-16 h-16 rounded-2xl border border-cyan-500/40 shadow-[0_0_15px_rgba(6,182,212,0.25)] shrink-0" />
+          <div class="space-y-1.5">
+            <div class="text-xs text-slate-400 font-semibold">現在の起動モード</div>
+            <div id="pwa-mode-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-800 text-slate-200 border border-slate-700">
+              ブラウザ表示中
+            </div>
+            <div class="text-[11px] text-slate-400">ホーム画面名: <span class="font-mono text-slate-200">CAR HUD</span></div>
+          </div>
+        </div>
+
+        <!-- iPhone 2ステップ手順 -->
+        <div class="space-y-2 text-xs sm:text-sm text-slate-300">
+          <div class="font-bold text-cyan-300">iPhoneでアドレスバーなしの全画面にする手順</div>
+          <ol class="space-y-2 list-decimal list-inside bg-slate-900/70 p-3.5 rounded-2xl border border-slate-800/80 leading-relaxed">
+            <li>Safari下部の <span class="font-bold text-white">共有ボタン</span>（四角に上矢印）をタップ</li>
+            <li>メニューから <span class="font-bold text-white">「ホーム画面に追加」</span> を選択して追加</li>
+          </ol>
+        </div>
+
+        <!-- 静的アイコンダウンロード（GitHub Pages向け） -->
+        <div class="pt-1 flex flex-col gap-2">
+          <button id="btn-download-icon" type="button" class="w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/40 active:scale-95 transition flex items-center justify-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+            </svg>
+            <span>apple-touch-icon.png (180×180) を保存</span>
+          </button>
+          <p class="text-[11px] text-slate-400 leading-relaxed">
+            ※ GitHub Pages等に <code class="text-slate-300">index.html</code> と同じ場所へ置くと、iOSのホーム画面アイコンがより確実に反映されます。
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- GPSエラー・ガイドバナー（必要時のみ表示） -->
+  <div id="guide-banner" class="hidden mx-3 sm:mx-5 mt-3 p-3 rounded-2xl bg-rose-950/60 border border-rose-500/40 text-rose-200 text-xs sm:text-sm flex items-start justify-between gap-3">
+    <div class="flex items-start gap-2.5">
+      <svg class="w-5 h-5 text-rose-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+      </svg>
+      <div>
+        <p id="guide-title" class="font-bold text-rose-300">位置情報を取得できません</p>
+        <p id="guide-message" class="text-rose-200/90 mt-0.5 leading-relaxed">
+          iPhoneのSafariでGPSを使うにはHTTPS環境と位置情報の許可が必要です。室内やプレビュー画面では右上の「デモ走行」ボタンで動作を確認できます。
+        </p>
+      </div>
+    </div>
+    <button id="btn-close-guide" type="button" class="text-rose-300 hover:text-white p-1 rounded-lg">✕</button>
+  </div>
+
+  <!-- メインダッシュボード（縦画面：縦積み / 横画面・PC：左右2カラム） -->
+  <main class="flex-1 w-full max-w-7xl mx-auto p-3 sm:p-4 lg:p-5 grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4">
+
+    <!-- 左カラム：速度計 + 標高 + トリップ情報 -->
+    <section class="lg:col-span-6 flex flex-col gap-3 sm:gap-4">
+
+      <!-- 1. 速度計パネル（主役） -->
+      <div class="relative rounded-3xl bg-hud-panel border border-hud-border p-4 sm:p-6 flex flex-col items-center justify-center overflow-hidden shadow-2xl">
+        <!-- 背景の微細なグリッド装飾 -->
+        <div class="absolute inset-0 opacity-[0.04] pointer-events-none" style="background-image: radial-gradient(#38bdf8 1px, transparent 1px); background-size: 20px 20px;"></div>
+
+        <!-- 上部ラベル -->
+        <div class="w-full flex items-center justify-between text-xs text-slate-400 font-semibold mb-1 z-10">
+          <span class="tracking-widest uppercase text-cyan-400/90">SPEEDOMETER</span>
+          <span id="gps-accuracy" class="font-mono text-[11px] text-slate-400">GPS精度: --</span>
+        </div>
+
+        <!-- SVG 半円ゲージ + デジタル速度表示 -->
+        <div class="relative w-full max-w-[340px] aspect-[1.65/1] flex items-end justify-center z-10">
+          <svg viewBox="0 0 260 150" class="w-full h-full overflow-visible">
+            <!-- 背景トラック -->
+            <path d="M 20 135 A 110 110 0 0 1 240 135" fill="none" stroke="#161e2e" stroke-width="16" stroke-linecap="round" />
+            <!-- 目盛りテキスト -->
+            <text x="16" y="148" fill="#475569" font-size="9" font-family="JetBrains Mono" text-anchor="middle">0</text>
+            <text x="52" y="52" fill="#475569" font-size="9" font-family="JetBrains Mono" text-anchor="middle">40</text>
+            <text x="130" y="16" fill="#475569" font-size="9" font-family="JetBrains Mono" text-anchor="middle">80</text>
+            <text x="208" y="52" fill="#475569" font-size="9" font-family="JetBrains Mono" text-anchor="middle">120</text>
+            <text x="244" y="148" fill="#475569" font-size="9" font-family="JetBrains Mono" text-anchor="middle">160</text>
+            <!-- 速度連動アーク（全長約345.57） -->
+            <path id="speed-arc" d="M 20 135 A 110 110 0 0 1 240 135" fill="none" stroke="#06b6d4" stroke-width="16" stroke-linecap="round" stroke-dasharray="345.58" stroke-dashoffset="345.58" style="filter: drop-shadow(0 0 8px rgba(6,182,212,0.55));" />
+          </svg>
+
+          <!-- 中央の特大デジタル速度 -->
+          <div class="absolute bottom-1 flex flex-col items-center">
+            <div id="speed-value" class="font-mono font-extrabold text-7xl sm:text-8xl leading-none tracking-tight text-white tabular-nums drop-shadow-[0_0_18px_rgba(6,182,212,0.25)]">
+              0
+            </div>
+            <div class="text-sm sm:text-base font-mono font-bold tracking-widest text-cyan-400 mt-1">km/h</div>
+          </div>
+        </div>
+
+        <!-- 補助情報バー（方位 / 最高速度 / トリップ距離） -->
+        <div class="w-full grid grid-cols-3 gap-2 sm:gap-3 mt-4 pt-4 border-t border-hud-border/80 z-10">
+          <!-- 方位（コンパス） -->
+          <div class="rounded-2xl bg-black/50 border border-slate-800/80 p-2.5 flex flex-col items-center justify-center">
+            <span class="text-[10px] sm:text-xs text-slate-400 font-semibold">方位</span>
+            <div class="flex items-baseline gap-1 mt-0.5">
+              <span id="heading-cardinal" class="font-mono font-extrabold text-lg sm:text-xl text-cyan-300">--</span>
+              <span id="heading-deg" class="font-mono text-xs text-slate-400 tabular-nums">--°</span>
+            </div>
+          </div>
+
+          <!-- 最高速度 -->
+          <div class="rounded-2xl bg-black/50 border border-slate-800/80 p-2.5 flex flex-col items-center justify-center">
+            <span class="text-[10px] sm:text-xs text-slate-400 font-semibold">最高速度</span>
+            <div class="flex items-baseline gap-1 mt-0.5">
+              <span id="max-speed" class="font-mono font-extrabold text-lg sm:text-xl text-amber-400 tabular-nums">0</span>
+              <span class="font-mono text-[11px] text-slate-400">km/h</span>
+            </div>
+          </div>
+
+          <!-- トリップ距離（リセットボタン付き） -->
+          <div class="rounded-2xl bg-black/50 border border-slate-800/80 p-2.5 flex flex-col items-center justify-center relative">
+            <div class="flex items-center gap-1.5">
+              <span class="text-[10px] sm:text-xs text-slate-400 font-semibold">トリップ</span>
+              <button id="btn-reset-trip" type="button" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 active:scale-95 transition" title="トリップと最高速度をリセット">
+                リセット
+              </button>
+            </div>
+            <div class="flex items-baseline gap-1 mt-0.5">
+              <span id="trip-distance" class="font-mono font-extrabold text-lg sm:text-xl text-emerald-400 tabular-nums">0.0</span>
+              <span class="font-mono text-[11px] text-slate-400">km</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. 標高パネル -->
+      <div class="rounded-3xl bg-hud-panel border border-hud-border p-4 sm:p-5 flex flex-col justify-between shadow-xl">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-bold tracking-widest uppercase text-emerald-400">ALTITUDE / 標高</span>
+            <span id="alt-source-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              GPS待機中
+            </span>
+          </div>
+
+          <!-- 標高ソース切替ボタン -->
+          <button id="btn-alt-mode" type="button" class="text-xs font-semibold px-2.5 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 active:scale-95 transition">
+            切替: <span id="alt-mode-label" class="text-emerald-300">自動(国土地理院優先)</span>
+          </button>
+        </div>
+
+        <div class="flex items-end justify-between gap-4">
+          <div class="flex items-baseline gap-2">
+            <span id="altitude-value" class="font-mono font-extrabold text-5xl sm:text-6xl text-emerald-400 tabular-nums leading-none">--</span>
+            <span class="font-mono font-bold text-lg sm:text-xl text-emerald-500/80">m</span>
+          </div>
+
+          <!-- 標高詳細（GPS高度・精度・国土地理院値） -->
+          <div class="text-right text-xs font-mono text-slate-400 space-y-1">
+            <div>GPS高度: <span id="gps-alt-raw" class="text-slate-200 tabular-nums">-- m</span></div>
+            <div>高度精度: <span id="gps-alt-acc" class="text-slate-300 tabular-nums">±-- m</span></div>
+            <div>国土地理院: <span id="gsi-alt-raw" class="text-emerald-300 tabular-nums">-- m</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右カラム：現在地（地名 + ダーク地図） -->
+    <section class="lg:col-span-6 flex flex-col gap-3 sm:gap-4">
+
+      <!-- 3. 現在地（地名表示パネル） -->
+      <div class="rounded-3xl bg-hud-panel border border-hud-border p-4 sm:p-5 shadow-xl">
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <div class="flex items-center gap-2">
+            <svg class="w-4 h-4 text-cyan-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>
+            </svg>
+            <span class="text-xs font-bold tracking-widest uppercase text-cyan-400">CURRENT LOCATION / 現在地</span>
+          </div>
+
+          <!-- 手動地名更新ボタン -->
+          <button id="btn-refresh-place" type="button" class="text-xs font-semibold px-2.5 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 active:scale-95 transition flex items-center gap-1">
+            <svg id="refresh-icon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+            </svg>
+            <span>地名更新</span>
+          </button>
+        </div>
+
+        <!-- 住所・地名 -->
+        <div id="place-name" class="text-lg sm:text-xl font-bold text-white leading-snug min-h-[1.75rem]">
+          位置情報を取得待機中...
+        </div>
+
+        <!-- 緯度・経度 -->
+        <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-slate-400">
+          <div id="lat-lon-text" class="tabular-nums">LAT: --.----- / LON: ---.-----</div>
+          <div id="place-updated-at" class="text-[11px] text-slate-500">未更新</div>
+        </div>
+      </div>
+
+      <!-- 4. ダーク地図パネル（Leaflet） -->
+      <div class="relative flex-1 min-h-[300px] lg:min-h-[380px] rounded-3xl bg-hud-panel border border-hud-border overflow-hidden shadow-2xl">
+        <!-- 地図本体 -->
+        <div id="map" class="w-full h-full min-h-[300px] lg:min-h-[380px] z-10"></div>
+
+        <!-- 地図上のカスタム操作ボタン（右上に配置） -->
+        <div class="absolute top-3 right-3 z-[400] flex flex-col gap-2">
+          <!-- 自動追従トグル -->
+          <button id="btn-follow" type="button" class="px-3 py-2 rounded-xl text-xs font-bold bg-cyan-500/90 text-slate-950 shadow-lg border border-cyan-300/50 active:scale-95 transition flex items-center gap-1.5">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/>
+            </svg>
+            <span id="btn-follow-label">追従 ON</span>
+          </button>
+
+          <!-- ズームイン / アウト -->
+          <div class="flex flex-col rounded-xl overflow-hidden border border-slate-700 bg-slate-900/90 shadow-lg">
+            <button id="btn-zoom-in" type="button" class="w-10 h-10 flex items-center justify-center text-lg font-bold text-slate-100 hover:bg-slate-800 active:bg-slate-700 border-b border-slate-700" aria-label="拡大">+</button>
+            <button id="btn-zoom-out" type="button" class="w-10 h-10 flex items-center justify-center text-lg font-bold text-slate-100 hover:bg-slate-800 active:bg-slate-700" aria-label="縮小">−</button>
+          </div>
+        </div>
+
+        <!-- デモ走行中のルート案内オーバーレイ -->
+        <div id="demo-route-badge" class="hidden absolute bottom-3 left-3 z-[400] px-3 py-1.5 rounded-xl bg-amber-950/85 border border-amber-500/50 text-amber-200 text-xs font-semibold backdrop-blur-sm">
+          デモコース：長野県上田市街 → 菅平高原
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- 安全運転フッター -->
+  <footer class="w-full text-center py-2.5 px-4 text-[11px] text-slate-500 border-t border-hud-border/60">
+    ※ 運転中のスマートフォン操作・画面の注視は危険です。必ず車載ホルダーに固定し、停車中に操作してください。
+  </footer>
+
+  <script>
+    /**
+     * DRIVE HUD - 車載速度計・標高・現在地 Webアプリ
+     * すべてのロジックを単一ファイル内で完結させています。
+     */
+    (function () {
+      'use strict';
+
+      // ==========================================
+      // 1. アプリケーション状態管理
+      // ==========================================
+      const state = {
+        mode: 'idle',            // 'idle' | 'gps' | 'demo'
+        watchId: null,
+        demoTimer: null,
+        demoProgress: 0,         // デモコースの進行度（0 〜 waypoints.length - 1）
+        autoFollow: true,        // 地図の自動追従
+        altMode: 'auto',         // 'auto' (国土地理院優先) | 'gps' (GPSのみ)
+        wakeLock: null,          // Screen Wake Lock インスタンス
+        wakeLockEnabled: false,
+
+        // 計測値
+        lastLat: null,
+        lastLon: null,
+        maxSpeedKmh: 0,
+        tripDistanceKm: 0,
+
+        // API負荷軽減用キャッシュ
+        lastGeocodeTime: 0,
+        lastGeocodeLat: null,
+        lastGeocodeLon: null,
+        lastGsiTime: 0,
+        lastGsiLat: null,
+        lastGsiLon: null,
+        latestGsiAlt: null,
+        latestGpsAlt: null,
+        latestGpsAltAcc: null,
+      };
+
+      // ==========================================
+      // 2. デモ走行ルートデータ（長野県上田市街 → 菅平高原）
+      //    実在の国道144号〜菅平方面の座標・標高・目安速度
+      // ==========================================
+      const DEMO_WAYPOINTS = [
+        { lat: 36.3965, lon: 138.2500, alt: 456, speed: 18, place: '長野県上田市 天神（上田駅周辺）' },
+        { lat: 36.4028, lon: 138.2535, alt: 465, speed: 38, place: '長野県上田市 中央（上田市街）' },
+        { lat: 36.4112, lon: 138.2685, alt: 495, speed: 52, place: '長野県上田市 住吉（国道144号）' },
+        { lat: 36.4225, lon: 138.2880, alt: 550, speed: 62, place: '長野県上田市 上野' },
+        { lat: 36.4355, lon: 138.3085, alt: 635, speed: 58, place: '長野県上田市 真田町本原' },
+        { lat: 36.4490, lon: 138.3210, alt: 730, speed: 54, place: '長野県上田市 真田町長（真田氏歴史館付近）' },
+        { lat: 36.4680, lon: 138.3320, alt: 865, speed: 46, place: '長野県上田市 真田町長（菅平口・登坂）' },
+        { lat: 36.4895, lon: 138.3395, alt: 1020, speed: 42, place: '長野県上田市 菅平高原（唐沢の滝付近）' },
+        { lat: 36.5120, lon: 138.3435, alt: 1175, speed: 50, place: '長野県上田市 菅平高原（高原入口）' },
+        { lat: 36.5295, lon: 138.3420, alt: 1255, speed: 32, place: '長野県上田市 菅平高原（ダボス・中心部）' }
+      ];
+
+      // ==========================================
+      // 3. DOM要素の参照
+      // ==========================================
+      const el = {
+        statusBadge: document.getElementById('status-badge'),
+        statusDot: document.getElementById('status-dot'),
+        statusText: document.getElementById('status-text'),
+        btnGps: document.getElementById('btn-gps'),
+        btnGpsLabel: document.getElementById('btn-gps-label'),
+        btnDemo: document.getElementById('btn-demo'),
+        btnDemoLabel: document.getElementById('btn-demo-label'),
+        btnWakeLock: document.getElementById('btn-wakelock'),
+        wakeLockLabel: document.getElementById('wakelock-label'),
+        btnPwaInfo: document.getElementById('btn-pwa-info'),
+        pwaModal: document.getElementById('pwa-modal'),
+        btnClosePwaModal: document.getElementById('btn-close-pwa-modal'),
+        pwaIconPreview: document.getElementById('pwa-icon-preview'),
+        pwaModeBadge: document.getElementById('pwa-mode-badge'),
+        btnDownloadIcon: document.getElementById('btn-download-icon'),
+        guideBanner: document.getElementById('guide-banner'),
+        guideTitle: document.getElementById('guide-title'),
+        guideMessage: document.getElementById('guide-message'),
+        btnCloseGuide: document.getElementById('btn-close-guide'),
+
+        speedArc: document.getElementById('speed-arc'),
+        speedValue: document.getElementById('speed-value'),
+        gpsAccuracy: document.getElementById('gps-accuracy'),
+        headingCardinal: document.getElementById('heading-cardinal'),
+        headingDeg: document.getElementById('heading-deg'),
+        maxSpeed: document.getElementById('max-speed'),
+        tripDistance: document.getElementById('trip-distance'),
+        btnResetTrip: document.getElementById('btn-reset-trip'),
+
+        altitudeValue: document.getElementById('altitude-value'),
+        altSourceBadge: document.getElementById('alt-source-badge'),
+        btnAltMode: document.getElementById('btn-alt-mode'),
+        altModeLabel: document.getElementById('alt-mode-label'),
+        gpsAltRaw: document.getElementById('gps-alt-raw'),
+        gpsAltAcc: document.getElementById('gps-alt-acc'),
+        gsiAltRaw: document.getElementById('gsi-alt-raw'),
+
+        placeName: document.getElementById('place-name'),
+        latLonText: document.getElementById('lat-lon-text'),
+        placeUpdatedAt: document.getElementById('place-updated-at'),
+        btnRefreshPlace: document.getElementById('btn-refresh-place'),
+        refreshIcon: document.getElementById('refresh-icon'),
+
+        btnFollow: document.getElementById('btn-follow'),
+        btnFollowLabel: document.getElementById('btn-follow-label'),
+        btnZoomIn: document.getElementById('btn-zoom-in'),
+        btnZoomOut: document.getElementById('btn-zoom-out'),
+        demoRouteBadge: document.getElementById('demo-route-badge'),
+        toastContainer: document.getElementById('toast-container'),
+      };
+
+      // ==========================================
+      // 4. ユーティリティ関数 & PWAアイコン・マニフェスト動的生成
+      // ==========================================
+
+      /**
+       * オフスクリーンCanvasで未来的なダークスピードメーターHUDアイコンを描画しPNG Data URIを返す
+       */
+      function generateHudIconPng(size) {
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const cx = size / 2;
+        const cy = size * 0.57;
+        const r = size * 0.36;
+
+        // 背景（深いブラック〜ダークスレートグラデーション）
+        const bgGrad = ctx.createLinearGradient(0, 0, size, size);
+        bgGrad.addColorStop(0, '#0b101b');
+        bgGrad.addColorStop(1, '#05070a');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, size, size);
+
+        // 微細な外枠リング
+        ctx.strokeStyle = 'rgba(6, 182, 212, 0.25)';
+        ctx.lineWidth = Math.max(2, size * 0.015);
+        ctx.beginPath();
+        ctx.arc(cx, size / 2, size * 0.45, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // スピードメーター背景アーク
+        ctx.lineCap = 'round';
+        ctx.lineWidth = size * 0.085;
+        ctx.strokeStyle = '#162032';
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, Math.PI * 0.85, Math.PI * 2.15, false);
+        ctx.stroke();
+
+        // 光るシアンのスピードアーク
+        ctx.save();
+        ctx.shadowColor = '#06b6d4';
+        ctx.shadowBlur = size * 0.06;
+        const arcGrad = ctx.createLinearGradient(cx - r, cy, cx + r, cy);
+        arcGrad.addColorStop(0, '#06b6d4');
+        arcGrad.addColorStop(0.65, '#22d3ee');
+        arcGrad.addColorStop(1, '#10b981');
+        ctx.strokeStyle = arcGrad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, Math.PI * 0.85, Math.PI * 1.82, false);
+        ctx.stroke();
+        ctx.restore();
+
+        // 針（ニードル）
+        const needleAngle = Math.PI * 1.82;
+        const nx = cx + Math.cos(needleAngle) * (r * 0.88);
+        const ny = cy + Math.sin(needleAngle) * (r * 0.88);
+        ctx.save();
+        ctx.shadowColor = '#22d3ee';
+        ctx.shadowBlur = size * 0.04;
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = size * 0.036;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(nx, ny);
+        ctx.stroke();
+        ctx.restore();
+
+        // 中心ピボット
+        ctx.fillStyle = '#06b6d4';
+        ctx.beginPath();
+        ctx.arc(cx, cy, size * 0.06, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(cx, cy, size * 0.03, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 下部「HUD」テキスト
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = `800 ${Math.round(size * 0.145)}px "JetBrains Mono", monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('HUD', cx, size * 0.84);
+
+        return canvas.toDataURL('image/png');
+      }
+
+      /**
+       * apple-touch-icon と Web App Manifest を同期的に生成・注入
+       */
+      let generatedIcon180 = '';
+      function initPwaResources() {
+        try {
+          generatedIcon180 = generateHudIconPng(180);
+          const icon512 = generateHudIconPng(512);
+
+          // apple-touch-icon (180x180) を <head> に注入
+          const touchIcon = document.createElement('link');
+          touchIcon.rel = 'apple-touch-icon';
+          touchIcon.sizes = '180x180';
+          touchIcon.href = generatedIcon180;
+          document.head.appendChild(touchIcon);
+
+          // Web App Manifest (Data URI JSON) を <head> に注入
+          const manifestObj = {
+            name: 'DRIVE HUD - 車載デジタルダッシュボード',
+            short_name: 'CAR HUD',
+            start_url: '.',
+            display: 'standalone',
+            background_color: '#05070a',
+            theme_color: '#05070a',
+            orientation: 'any',
+            icons: [
+              { src: generatedIcon180, sizes: '180x180', type: 'image/png' },
+              { src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+            ]
+          };
+          const manifestLink = document.createElement('link');
+          manifestLink.rel = 'manifest';
+          manifestLink.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifestObj));
+          document.head.appendChild(manifestLink);
+
+          // モーダル内のプレビュー画像にセット
+          if (el.pwaIconPreview) {
+            el.pwaIconPreview.src = generatedIcon180;
+          }
+        } catch (err) {
+          console.warn('PWAリソース生成エラー:', err);
+        }
+
+        // 現在の起動モード判定
+        const isStandalone = window.navigator.standalone === true ||
+                             (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+        if (el.pwaModeBadge) {
+          if (isStandalone) {
+            el.pwaModeBadge.textContent = '全画面PWAモードで起動中';
+            el.pwaModeBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+          } else {
+            el.pwaModeBadge.textContent = 'ブラウザ表示中';
+            el.pwaModeBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700';
+          }
+        }
+      }
+
+      // ページ読み込み時に即座にPWA設定を注入
+      initPwaResources();
+
+      /** トースト通知を表示（alertの代替） */
+      function showToast(message, type = 'info') {
+        const colors = {
+          info: 'bg-slate-900/95 border-cyan-500/50 text-cyan-200',
+          success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200',
+          warn: 'bg-amber-950/95 border-amber-500/50 text-amber-200',
+          error: 'bg-rose-950/95 border-rose-500/50 text-rose-200',
+        };
+        const toast = document.createElement('div');
+        toast.className = `px-4 py-2.5 rounded-2xl border shadow-xl text-xs sm:text-sm font-semibold backdrop-blur-md transition-all duration-300 opacity-0 translate-y-[-8px] ${colors[type] || colors.info}`;
+        toast.textContent = message;
+        el.toastContainer.appendChild(toast);
+
+        requestAnimationFrame(() => {
+          toast.classList.remove('opacity-0', 'translate-y-[-8px]');
+        });
+
+        setTimeout(() => {
+          toast.classList.add('opacity-0', 'translate-y-[-8px]');
+          setTimeout(() => toast.remove(), 300);
+        }, 3200);
+      }
+
+      /** 2点間の距離を計算（Haversine公式、戻り値: km） */
+      function calcDistanceKm(lat1, lon1, lat2, lon2) {
+        const R = 6371;
+        const dLat = (lat2 - lat1) * Math.PI / 180;
+        const dLon = (lon2 - lon1) * Math.PI / 180;
+        const a = Math.sin(dLat / 2) ** 2 +
+                  Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                  Math.sin(dLon / 2) ** 2;
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      }
+
+      /** 2点間の方位角を計算（0〜360度） */
+      function calcBearing(lat1, lon1, lat2, lon2) {
+        const phi1 = lat1 * Math.PI / 180;
+        const phi2 = lat2 * Math.PI / 180;
+        const dLon = (lon2 - lon1) * Math.PI / 180;
+        const y = Math.sin(dLon) * Math.cos(phi2);
+        const x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLon);
+        return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+      }
+
+      /** 角度を8方位ラベルに変換 */
+      function degToCardinal(deg) {
+        if (deg === null || deg === undefined || Number.isNaN(deg)) return '--';
+        const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+        const idx = Math.round(((deg % 360) / 45)) % 8;
+        return dirs[idx];
+      }
+
+      /** 現在時刻を HH:MM:SS で返す */
+      function formatTimeNow() {
+        const now = new Date();
+        return now.toLocaleTimeString('ja-JP', { hour12: false });
+      }
+
+      // ==========================================
+      // 5. Leaflet ダークマップ初期化
+      // ==========================================
+      const defaultPos = [36.3965, 138.2500]; // 初期位置：長野県上田市
+      const map = L.map('map', {
+        center: defaultPos,
+        zoom: 14,
+        zoomControl: false, // カスタムボタンを使用
+        attributionControl: true
+      });
+
+      // CartoDB Dark Matter タイル（夜間車載向けダークテーマ）
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; OpenStreetMap &copy; CARTO',
+        subdomains: 'abcd',
+        maxZoom: 19
+      }).addTo(map);
+
+      // 現在地カスタムマーカー（パルス＋方向矢印）
+      const vehicleIcon = L.divIcon({
+        className: 'custom-vehicle-marker',
+        html: `
+          <div class="relative w-8 h-8 flex items-center justify-center">
+            <div class="absolute w-7 h-7 rounded-full bg-cyan-400/40 marker-pulse"></div>
+            <div id="marker-arrow" class="relative w-5 h-5 rounded-full bg-cyan-400 border-2 border-white shadow-[0_0_12px_#22d3ee] flex items-center justify-center transition-transform duration-200">
+              <div class="w-0 h-0 border-l-[4px] border-l-transparent border-r-[4px] border-r-transparent border-b-[7px] border-b-slate-950 -mt-0.5"></div>
+            </div>
+          </div>
+        `,
+        iconSize: [32, 32],
+        iconAnchor: [16, 16]
+      });
+
+      const vehicleMarker = L.marker(defaultPos, { icon: vehicleIcon }).addTo(map);
+      const trackPolyline = L.polyline([], {
+        color: '#06b6d4',
+        weight: 4,
+        opacity: 0.75
+      }).addTo(map);
+
+      // ユーザーが手動で地図をドラッグしたら自動追従をOFFにする
+      map.on('dragstart', () => {
+        if (state.autoFollow) {
+          setAutoFollow(false);
+          showToast('地図の自動追従をOFFにしました', 'info');
+        }
+      });
+
+      function setAutoFollow(enabled) {
+        state.autoFollow = enabled;
+        if (enabled) {
+          el.btnFollow.className = 'px-3 py-2 rounded-xl text-xs font-bold bg-cyan-500/90 text-slate-950 shadow-lg border border-cyan-300/50 active:scale-95 transition flex items-center gap-1.5';
+          el.btnFollowLabel.textContent = '追従 ON';
+          if (state.lastLat !== null && state.lastLon !== null) {
+            map.panTo([state.lastLat, state.lastLon], { animate: true });
+          }
+        } else {
+          el.btnFollow.className = 'px-3 py-2 rounded-xl text-xs font-bold bg-slate-900/90 text-slate-300 shadow-lg border border-slate-700 active:scale-95 transition flex items-center gap-1.5';
+          el.btnFollowLabel.textContent = '追従 OFF';
+        }
+      }
+
+      // ==========================================
+      // 6. UI更新ロジック
+      // ==========================================
+
+      /** ステータスバッジの更新 */
+      function setStatus(type, text) {
+        el.statusText.textContent = text;
+        const styles = {
+          idle: {
+            badge: 'bg-slate-800/90 text-slate-300 border-slate-700',
+            dot: 'bg-slate-400'
+          },
+          gps: {
+            badge: 'bg-emerald-950/90 text-emerald-300 border-emerald-500/40',
+            dot: 'bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]'
+          },
+          demo: {
+            badge: 'bg-amber-950/90 text-amber-300 border-amber-500/40',
+            dot: 'bg-amber-400 animate-pulse shadow-[0_0_8px_#fbbf24]'
+          },
+          error: {
+            badge: 'bg-rose-950/90 text-rose-300 border-rose-500/40',
+            dot: 'bg-rose-500'
+          }
+        };
+        const s = styles[type] || styles.idle;
+        el.statusBadge.className = `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${s.badge}`;
+        el.statusDot.className = `w-2 h-2 rounded-full ${s.dot}`;
+      }
+
+      /** 速度計とアークゲージの更新 */
+      function updateSpeedUI(speedKmh) {
+        const clamped = Math.max(0, Math.round(speedKmh));
+        el.speedValue.textContent = clamped;
+
+        // 最高速度の更新
+        if (clamped > state.maxSpeedKmh) {
+          state.maxSpeedKmh = clamped;
+          el.maxSpeed.textContent = state.maxSpeedKmh;
+        }
+
+        // アークゲージ計算（0〜160 km/h を 345.58 のストロークにマッピング）
+        const maxGauge = 160;
+        const ratio = Math.min(clamped / maxGauge, 1);
+        const totalLen = 345.58;
+        el.speedArc.style.strokeDashoffset = (totalLen * (1 - ratio)).toFixed(2);
+
+        // 速度に応じたカラー変化
+        let strokeColor = '#06b6d4'; // シアン（〜60）
+        if (clamped >= 100) {
+          strokeColor = '#f43f5e';   // ローズ（100〜）
+        } else if (clamped >= 65) {
+          strokeColor = '#f59e0b';   // アンバー（65〜99）
+        } else if (clamped >= 30) {
+          strokeColor = '#10b981';   // エメラルド（30〜64）
+        }
+        el.speedArc.style.stroke = strokeColor;
+        el.speedArc.style.filter = `drop-shadow(0 0 8px ${strokeColor}88)`;
+      }
+
+      /** 標高表示の更新 */
+      function updateAltitudeUI() {
+        const gpsAlt = state.latestGpsAlt;
+        const gpsAcc = state.latestGpsAltAcc;
+        const gsiAlt = state.latestGsiAlt;
+
+        el.gpsAltRaw.textContent = gpsAlt !== null ? `${Math.round(gpsAlt)} m` : '-- m';
+        el.gpsAltAcc.textContent = gpsAcc !== null ? `±${Math.round(gpsAcc)} m` : '±-- m';
+        el.gsiAltRaw.textContent = gsiAlt !== null ? `${Math.round(gsiAlt)} m` : '-- m';
+
+        // 選択モードに応じてメイン標高を決定
+        if (state.altMode === 'auto' && gsiAlt !== null) {
+          el.altitudeValue.textContent = Math.round(gsiAlt);
+          el.altSourceBadge.textContent = '国土地理院API';
+          el.altSourceBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+        } else if (gpsAlt !== null) {
+          el.altitudeValue.textContent = Math.round(gpsAlt);
+          el.altSourceBadge.textContent = state.mode === 'demo' ? 'デモ高度' : 'GPS高度';
+          el.altSourceBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/40';
+        } else {
+          el.altitudeValue.textContent = '--';
+          el.altSourceBadge.textContent = '取得待機中';
+          el.altSourceBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700';
+        }
+      }
+
+      /** 国土地理院 標高APIから標高を取得（フォールバック付き） */
+      async function fetchGsiElevation(lat, lon) {
+        const now = Date.now();
+        // 負荷軽減：前回から10秒未満かつ50m未満の移動ならスキップ
+        if (state.lastGsiLat !== null && (now - state.lastGsiTime < 10000)) {
+          const distM = calcDistanceKm(state.lastGsiLat, state.lastGsiLon, lat, lon) * 1000;
+          if (distM < 50) return;
+        }
+
+        state.lastGsiTime = now;
+        state.lastGsiLat = lat;
+        state.lastGsiLon = lon;
+
+        try {
+          const url = `https://cyberjapandata2.gsi.go.jp/general/dem/scripts/getelevation.php?lon=${lon.toFixed(6)}&lat=${lat.toFixed(6)}&outtype=JSON`;
+          const res = await fetch(url);
+          if (!res.ok) throw new Error('GSI API error');
+          const data = await res.json();
+          if (data && typeof data.elevation === 'number') {
+            state.latestGsiAlt = data.elevation;
+            updateAltitudeUI();
+          }
+        } catch (err) {
+          // 通信不可やCORSエラー時は自動でGPS高度にフォールバック
+          console.warn('国土地理院API取得失敗（GPS高度を使用します）:', err.message);
+        }
+      }
+
+      /** OpenStreetMap Nominatim 逆ジオコーディングで日本語地名を取得 */
+      async function fetchPlaceName(lat, lon, force = false, fallbackLabel = null) {
+        const now = Date.now();
+        if (!force && state.lastGeocodeLat !== null) {
+          const distM = calcDistanceKm(state.lastGeocodeLat, state.lastGeocodeLon, lat, lon) * 1000;
+          if ((now - state.lastGeocodeTime < 15000) && distM < 150) {
+            return;
+          }
+        }
+
+        state.lastGeocodeTime = now;
+        state.lastGeocodeLat = lat;
+        state.lastGeocodeLon = lon;
+        el.refreshIcon.classList.add('animate-spin');
+
+        try {
+          const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}&zoom=16&addressdetails=1&accept-language=ja`;
+          const res = await fetch(url, {
+            headers: { 'Accept': 'application/json' }
+          });
+          if (!res.ok) throw new Error('Nominatim error');
+          const data = await res.json();
+          const addr = data.address || {};
+
+          // 日本の住所として自然な順番に組み立て
+          const pref = addr.province || addr.state || '';
+          const city = addr.city || addr.town || addr.village || addr.county || '';
+          const area = addr.suburb || addr.quarter || addr.neighbourhood || addr.road || '';
+          const formatted = [pref, city, area].filter(Boolean).join(' ');
+
+          if (formatted) {
+            el.placeName.textContent = formatted;
+            el.placeUpdatedAt.textContent = `更新: ${formatTimeNow()}`;
+          } else if (fallbackLabel) {
+            el.placeName.textContent = fallbackLabel;
+            el.placeUpdatedAt.textContent = `更新: ${formatTimeNow()}`;
+          }
+        } catch (err) {
+          if (fallbackLabel) {
+            el.placeName.textContent = fallbackLabel;
+            el.placeUpdatedAt.textContent = `デモ更新: ${formatTimeNow()}`;
+          } else if (force) {
+            showToast('地名の取得に失敗しました（通信環境を確認してください）', 'warn');
+          }
+        } finally {
+          el.refreshIcon.classList.remove('animate-spin');
+        }
+      }
+
+      /** 位置データ（GPSまたはデモ）をダッシュボード全体に反映 */
+      function handlePositionUpdate({ lat, lon, speedKmh, altitude, altAccuracy, accuracy, heading, demoPlace = null }) {
+        // トリップ距離と方位の計算
+        let computedHeading = heading;
+        if (state.lastLat !== null && state.lastLon !== null) {
+          const distKm = calcDistanceKm(state.lastLat, state.lastLon, lat, lon);
+          // GPSの微細なブレ（2m未満）は積算しない
+          if (distKm >= 0.002 && distKm < 5) {
+            state.tripDistanceKm += distKm;
+            el.tripDistance.textContent = state.tripDistanceKm.toFixed(1);
+            if (computedHeading === null || computedHeading === undefined || Number.isNaN(computedHeading)) {
+              computedHeading = calcBearing(state.lastLat, state.lastLon, lat, lon);
+            }
+          }
+        }
+
+        state.lastLat = lat;
+        state.lastLon = lon;
+
+        // 速度更新
+        updateSpeedUI(speedKmh);
+
+        // 精度更新
+        el.gpsAccuracy.textContent = accuracy !== null && accuracy !== undefined
+          ? `GPS精度: ±${Math.round(accuracy)}m`
+          : 'GPS精度: --';
+
+        // 方位更新
+        if (computedHeading !== null && computedHeading !== undefined && !Number.isNaN(computedHeading)) {
+          el.headingCardinal.textContent = degToCardinal(computedHeading);
+          el.headingDeg.textContent = `${Math.round(computedHeading)}°`;
+          const arrow = document.getElementById('marker-arrow');
+          if (arrow) {
+            arrow.style.transform = `rotate(${Math.round(computedHeading)}deg)`;
+          }
+        }
+
+        // 緯度・経度表示
+        el.latLonText.textContent = `LAT: ${lat.toFixed(5)} / LON: ${lon.toFixed(5)}`;
+
+        // 標高更新
+        state.latestGpsAlt = altitude !== null && altitude !== undefined ? altitude : null;
+        state.latestGpsAltAcc = altAccuracy !== null && altAccuracy !== undefined ? altAccuracy : null;
+        updateAltitudeUI();
+
+        // 国土地理院API（autoモード時）
+        if (state.altMode === 'auto') {
+          fetchGsiElevation(lat, lon);
+        }
+
+        // 地図マーカーと軌跡更新
+        const latLng = [lat, lon];
+        vehicleMarker.setLatLng(latLng);
+        trackPolyline.addLatLng(latLng);
+        // 軌跡が長くなりすぎないよう直近300点に制限
+        const pts = trackPolyline.getLatLngs();
+        if (pts.length > 300) {
+          trackPolyline.setLatLngs(pts.slice(pts.length - 300));
+        }
+
+        if (state.autoFollow) {
+          map.panTo(latLng, { animate: true, duration: 0.4 });
+        }
+
+        // 地名更新（デモ時は即座に分かりやすく反映しつつAPIも適宜利用）
+        if (demoPlace) {
+          el.placeName.textContent = demoPlace;
+          el.placeUpdatedAt.textContent = `デモ更新: ${formatTimeNow()}`;
+        } else {
+          fetchPlaceName(lat, lon, false);
+        }
+      }
+
+      // ==========================================
+      // 7. GPS計測モード制御
+      // ==========================================
+      function startGps() {
+        stopDemo();
+
+        if (!('geolocation' in navigator)) {
+          showGuide('GPS非対応のブラウザです', 'このブラウザでは位置情報（Geolocation API）が利用できません。「デモ走行」モードで動作をお試しください。');
+          setStatus('error', '測位エラー');
+          return;
+        }
+
+        el.guideBanner.classList.add('hidden');
+        state.mode = 'gps';
+        setStatus('gps', 'GPS測位中...');
+        el.btnGpsLabel.textContent = 'GPS停止';
+        el.btnGps.classList.add('bg-cyan-500/30', 'border-cyan-400');
+
+        try {
+          state.watchId = navigator.geolocation.watchPosition(
+            (pos) => {
+              setStatus('gps', 'GPS受信中');
+              const c = pos.coords;
+              // coords.speed は m/s。nullの場合は0
+              const speedKmh = (c.speed !== null && c.speed >= 0) ? c.speed * 3.6 : 0;
+
+              handlePositionUpdate({
+                lat: c.latitude,
+                lon: c.longitude,
+                speedKmh: speedKmh,
+                altitude: c.altitude,
+                altAccuracy: c.altitudeAccuracy,
+                accuracy: c.accuracy,
+                heading: c.heading
+              });
+            },
+            (err) => {
+              setStatus('error', '測位エラー');
+              let title = '位置情報を取得できませんでした';
+              let msg = '室内やプレビュー環境ではGPSがブロックされることがあります。右上の「デモ走行」ボタンで動作確認ができます。';
+              if (err.code === 1) {
+                title = '位置情報の利用が許可されていません';
+                msg = 'iPhoneの「設定 > プライバシーとセキュリティ > 位置情報サービス > Safari」で許可されているか、HTTPS（https://）のURLで開いているか確認してください。';
+              } else if (err.code === 2) {
+                title = 'GPS信号を受信できません';
+                msg = '建物の外や見晴らしの良い場所で再度お試しください。';
+              } else if (err.code === 3) {
+                title = '測位がタイムアウトしました';
+                msg = 'GPSの取得に時間がかかっています。しばらく待つか再試行してください。';
+              }
+              showGuide(title, msg);
+            },
+            {
+              enableHighAccuracy: true,
+              maximumAge: 1000,
+              timeout: 15000
+            }
+          );
+          showToast('GPS計測を開始しました', 'success');
+        } catch (e) {
+          setStatus('error', '測位エラー');
+          showGuide('GPS起動エラー', 'セキュリティ制限によりGPSを開始できませんでした。デモ走行モードをお試しください。');
+        }
+      }
+
+      function stopGps() {
+        if (state.watchId !== null) {
+          navigator.geolocation.clearWatch(state.watchId);
+          state.watchId = null;
+        }
+        if (state.mode === 'gps') {
+          state.mode = 'idle';
+          setStatus('idle', 'GPS待機中');
+        }
+        el.btnGpsLabel.textContent = 'GPS開始';
+        el.btnGps.classList.remove('bg-cyan-500/30', 'border-cyan-400');
+      }
+
+      function showGuide(title, message) {
+        el.guideTitle.textContent = title;
+        el.guideMessage.textContent = message;
+        el.guideBanner.classList.remove('hidden');
+      }
+
+      // ==========================================
+      // 8. デモ走行モード（長野県上田市街 → 菅平高原）
+      // ==========================================
+      function startDemo() {
+        stopGps();
+        el.guideBanner.classList.add('hidden');
+
+        state.mode = 'demo';
+        state.demoProgress = 0;
+        state.lastLat = null;
+        state.lastLon = null;
+        trackPolyline.setLatLngs([]);
+
+        setStatus('demo', 'デモ走行中');
+        el.btnDemoLabel.textContent = 'デモ停止';
+        el.btnDemo.classList.add('bg-amber-500/30', 'border-amber-400');
+        el.demoRouteBadge.classList.remove('hidden');
+        setAutoFollow(true);
+        map.setView([DEMO_WAYPOINTS[0].lat, DEMO_WAYPOINTS[0].lon], 14);
+        showToast('デモ走行を開始（上田市街 → 菅平高原）', 'warn');
+
+        // 500msごとに滑らかに補間して移動
+        state.demoTimer = setInterval(() => {
+          const maxIdx = DEMO_WAYPOINTS.length - 1;
+          state.demoProgress += 0.045;
+          if (state.demoProgress >= maxIdx) {
+            state.demoProgress = 0; // ループ走行
+            trackPolyline.setLatLngs([]);
+          }
+
+          const idx = Math.floor(state.demoProgress);
+          const frac = state.demoProgress - idx;
+          const p1 = DEMO_WAYPOINTS[idx];
+          const p2 = DEMO_WAYPOINTS[Math.min(idx + 1, maxIdx)];
+
+          // 座標・標高・速度を線形補間 + 自然なゆらぎ
+          const lat = p1.lat + (p2.lat - p1.lat) * frac;
+          const lon = p1.lon + (p2.lon - p1.lon) * frac;
+          const alt = p1.alt + (p2.alt - p1.alt) * frac;
+          const baseSpeed = p1.speed + (p2.speed - p1.speed) * frac;
+          const wobble = Math.sin(Date.now() / 700) * 4.5;
+          const speedKmh = Math.max(0, Math.min(68, baseSpeed + wobble));
+          const heading = calcBearing(p1.lat, p1.lon, p2.lat, p2.lon);
+
+          handlePositionUpdate({
+            lat,
+            lon,
+            speedKmh,
+            altitude: alt,
+            altAccuracy: 4,
+            accuracy: 5,
+            heading,
+            demoPlace: p1.place
+          });
+        }, 500);
+      }
+
+      function stopDemo() {
+        if (state.demoTimer !== null) {
+          clearInterval(state.demoTimer);
+          state.demoTimer = null;
+        }
+        if (state.mode === 'demo') {
+          state.mode = 'idle';
+          setStatus('idle', 'GPS待機中');
+        }
+        el.btnDemoLabel.textContent = 'デモ走行';
+        el.btnDemo.classList.remove('bg-amber-500/30', 'border-amber-400');
+        el.demoRouteBadge.classList.add('hidden');
+      }
+
+      // ==========================================
+      // 9. スリープ防止機能（Screen Wake Lock API）
+      // ==========================================
+      function updateWakeLockUI(status) {
+        if (status === 'unsupported') {
+          el.wakeLockLabel.textContent = 'スリープ防止 非対応';
+          el.btnWakeLock.className = 'px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-900 text-slate-500 border border-slate-800 cursor-not-allowed flex items-center gap-1.5';
+          el.btnWakeLock.disabled = true;
+        } else if (status === 'on') {
+          el.wakeLockLabel.textContent = 'スリープ防止 ON';
+          el.btnWakeLock.className = 'px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/50 hover:bg-emerald-500/30 active:scale-95 transition flex items-center gap-1.5';
+        } else {
+          el.wakeLockLabel.textContent = 'スリープ防止 OFF';
+          el.btnWakeLock.className = 'px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 active:scale-95 transition flex items-center gap-1.5';
+        }
+      }
+
+      async function requestWakeLock() {
+        if (!('wakeLock' in navigator)) {
+          updateWakeLockUI('unsupported');
+          return;
+        }
+        try {
+          state.wakeLock = await navigator.wakeLock.request('screen');
+          state.wakeLockEnabled = true;
+          updateWakeLockUI('on');
+          state.wakeLock.addEventListener('release', () => {
+            if (!state.wakeLockEnabled) {
+              updateWakeLockUI('off');
+            }
+          });
+        } catch (err) {
+          state.wakeLockEnabled = false;
+          updateWakeLockUI('off');
+          showToast('スリープ防止を有効にできませんでした', 'warn');
+        }
+      }
+
+      async function releaseWakeLock() {
+        state.wakeLockEnabled = false;
+        if (state.wakeLock) {
+          try {
+            await state.wakeLock.release();
+          } catch (e) {}
+          state.wakeLock = null;
+        }
+        updateWakeLockUI('off');
+      }
+
+      // タブ復帰時にWake Lockを自動で再取得
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && state.wakeLockEnabled) {
+          requestWakeLock();
+        }
+      });
+
+      // 初期チェック
+      if (!('wakeLock' in navigator)) {
+        updateWakeLockUI('unsupported');
+      }
+
+      // ==========================================
+      // 10. イベントリスナー登録
+      // ==========================================
+      el.btnGps.addEventListener('click', () => {
+        if (state.mode === 'gps') {
+          stopGps();
+          showToast('GPS計測を停止しました', 'info');
+        } else {
+          startGps();
+        }
+      });
+
+      el.btnDemo.addEventListener('click', () => {
+        if (state.mode === 'demo') {
+          stopDemo();
+          showToast('デモ走行を停止しました', 'info');
+        } else {
+          startDemo();
+        }
+      });
+
+      el.btnWakeLock.addEventListener('click', () => {
+        if (state.wakeLockEnabled) {
+          releaseWakeLock();
+          showToast('画面スリープ防止をOFFにしました', 'info');
+        } else {
+          requestWakeLock();
+          showToast('画面スリープ防止をONにしました', 'success');
+        }
+      });
+
+      el.btnCloseGuide.addEventListener('click', () => {
+        el.guideBanner.classList.add('hidden');
+      });
+
+      el.btnResetTrip.addEventListener('click', () => {
+        state.tripDistanceKm = 0;
+        state.maxSpeedKmh = 0;
+        el.tripDistance.textContent = '0.0';
+        el.maxSpeed.textContent = '0';
+        trackPolyline.setLatLngs([]);
+        showToast('トリップ距離と最高速度をリセットしました', 'info');
+      });
+
+      el.btnAltMode.addEventListener('click', () => {
+        if (state.altMode === 'auto') {
+          state.altMode = 'gps';
+          el.altModeLabel.textContent = 'GPS高度のみ';
+        } else {
+          state.altMode = 'auto';
+          el.altModeLabel.textContent = '自動(国土地理院優先)';
+          if (state.lastLat !== null && state.lastLon !== null) {
+            fetchGsiElevation(state.lastLat, state.lastLon);
+          }
+        }
+        updateAltitudeUI();
+      });
+
+      el.btnRefreshPlace.addEventListener('click', () => {
+        if (state.lastLat !== null && state.lastLon !== null) {
+          fetchPlaceName(state.lastLat, state.lastLon, true);
+        } else {
+          showToast('まだ位置情報が取得されていません', 'warn');
+        }
+      });
+
+      el.btnFollow.addEventListener('click', () => {
+        setAutoFollow(!state.autoFollow);
+      });
+
+      el.btnZoomIn.addEventListener('click', () => map.zoomIn());
+      el.btnZoomOut.addEventListener('click', () => map.zoomOut());
+
+      // PWAガイドモーダル開閉 & アイコンダウンロード
+      el.btnPwaInfo.addEventListener('click', () => {
+        el.pwaModal.classList.remove('hidden');
+      });
+
+      el.btnClosePwaModal.addEventListener('click', () => {
+        el.pwaModal.classList.add('hidden');
+      });
+
+      el.pwaModal.addEventListener('click', (e) => {
+        if (e.target === el.pwaModal) {
+          el.pwaModal.classList.add('hidden');
+        }
+      });
+
+      el.btnDownloadIcon.addEventListener('click', () => {
+        if (!generatedIcon180) return;
+        const a = document.createElement('a');
+        a.href = generatedIcon180;
+        a.download = 'apple-touch-icon.png';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        showToast('apple-touch-icon.png を保存しました', 'success');
+      });
+
+      // 画面リサイズ・回転時にLeaflet地図サイズを再計算
+      window.addEventListener('resize', () => {
+        setTimeout(() => map.invalidateSize(), 200);
+      });
+    })();
+  </script>
+</body>
+</html>
