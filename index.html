@@ -279,8 +279,15 @@
         <div class="absolute inset-0 opacity-[0.04] pointer-events-none" style="background-image: radial-gradient(#38bdf8 1px, transparent 1px); background-size: 20px 20px;"></div>
 
         <!-- 上部ラベル -->
-        <div class="w-full flex items-center justify-between text-xs text-slate-400 font-semibold mb-1 z-10">
-          <span class="tracking-widest uppercase text-cyan-400/90">SPEEDOMETER &amp; CLOCK</span>
+        <div class="w-full flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 font-semibold mb-1.5 z-10">
+          <div class="flex items-center gap-2">
+            <span class="tracking-widest uppercase text-cyan-400/90">SPEEDOMETER &amp; CLOCK</span>
+            <!-- 高速道 ON / OFF トグルボタン -->
+            <button id="btn-highway-mode" type="button" class="px-2.5 py-1 rounded-xl text-[11px] sm:text-xs font-bold bg-slate-800/90 text-slate-300 border border-slate-700 hover:bg-slate-700 active:scale-95 transition flex items-center gap-1" title="一般道 / 高速道の速度カラー基準を切替">
+              <span id="highway-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+              <span id="btn-highway-label">高速道 OFF</span>
+            </button>
+          </div>
           <span id="gps-accuracy" class="font-mono text-[11px] text-slate-400">GPS精度: --</span>
         </div>
 
@@ -535,6 +542,7 @@
       // 1. アプリケーション状態管理
       // ==========================================
       const STORAGE_KEY_MAP_VISIBLE = 'drive_hud_map_visible';
+      const STORAGE_KEY_HIGHWAY_MODE = 'drive_hud_highway_mode';
 
       const state = {
         mode: 'idle',            // 'idle' | 'gps' | 'demo'
@@ -543,6 +551,7 @@
         demoProgress: 0,         // デモコースの進行度（0 〜 waypoints.length - 1）
         autoFollow: true,        // 地図の自動追従
         mapVisible: true,        // 地図の表示/非表示状態
+        highwayMode: false,      // false: 高速道OFF（一般道） | true: 高速道ON
         altMode: 'auto',         // 'auto' (国土地理院優先) | 'gps' (GPSのみ)
         wakeLock: null,          // Screen Wake Lock インスタンス
         wakeLockEnabled: false,
@@ -550,6 +559,7 @@
         // 計測値
         lastLat: null,
         lastLon: null,
+        currentSpeedKmh: 0,
         maxSpeedKmh: 0,
         tripDistanceKm: 0,
 
@@ -629,6 +639,9 @@
 
         speedArc: document.getElementById('speed-arc'),
         speedValue: document.getElementById('speed-value'),
+        btnHighwayMode: document.getElementById('btn-highway-mode'),
+        highwayDot: document.getElementById('highway-dot'),
+        btnHighwayLabel: document.getElementById('btn-highway-label'),
         gpsAccuracy: document.getElementById('gps-accuracy'),
         headingCardinal: document.getElementById('heading-cardinal'),
         headingDeg: document.getElementById('heading-deg'),
@@ -1185,6 +1198,7 @@
       /** 速度計（デジタル数値・SVGアーク・最高速度）を更新 */
       function updateSpeedUI(speedKmh) {
         const clamped = Math.max(0, Math.round(speedKmh || 0));
+        state.currentSpeedKmh = clamped;
         el.speedValue.textContent = clamped;
 
         if (clamped > state.maxSpeedKmh) {
@@ -1198,40 +1212,91 @@
         const ratio = Math.min(clamped / maxScale, 1);
         el.speedArc.style.strokeDashoffset = (totalLen * (1 - ratio)).toFixed(2);
 
-        // 速度域に応じたカラー変化（〜30:白 / 30-50:水色 / 50-80:オレンジ / 80-100:ピンク / 100〜:赤）
-        if (clamped >= 100) {
-          el.speedArc.setAttribute('stroke', '#ef4444');
-          el.speedArc.style.filter = 'drop-shadow(0 0 10px rgba(239,68,68,0.65))';
-        } else if (clamped >= 80) {
-          el.speedArc.setAttribute('stroke', '#f472b6');
-          el.speedArc.style.filter = 'drop-shadow(0 0 10px rgba(244,114,182,0.65))';
-        } else if (clamped >= 50) {
-          el.speedArc.setAttribute('stroke', '#f97316');
-          el.speedArc.style.filter = 'drop-shadow(0 0 9px rgba(249,115,22,0.6))';
-        } else if (clamped >= 30) {
-          el.speedArc.setAttribute('stroke', '#38bdf8');
-          el.speedArc.style.filter = 'drop-shadow(0 0 9px rgba(56,189,248,0.6))';
+        // 高速道ON / OFF に応じたカラー変化
+        let strokeColor = '#f8fafc';
+        let glowStyle = 'drop-shadow(0 0 8px rgba(248,250,252,0.5))';
+
+        if (state.highwayMode) {
+          // 高速道ON：〜69白 / 70-89水色 / 90-119オレンジ / 120〜赤
+          if (clamped >= 120) {
+            strokeColor = '#ef4444';
+            glowStyle = 'drop-shadow(0 0 10px rgba(239,68,68,0.65))';
+          } else if (clamped >= 90) {
+            strokeColor = '#f97316';
+            glowStyle = 'drop-shadow(0 0 9px rgba(249,115,22,0.6))';
+          } else if (clamped >= 70) {
+            strokeColor = '#38bdf8';
+            glowStyle = 'drop-shadow(0 0 9px rgba(56,189,248,0.6))';
+          }
         } else {
-          el.speedArc.setAttribute('stroke', '#f8fafc');
-          el.speedArc.style.filter = 'drop-shadow(0 0 8px rgba(248,250,252,0.5))';
+          // 高速道OFF（一般道）：〜29白 / 30-49水色 / 50-69オレンジ / 70〜赤
+          if (clamped >= 70) {
+            strokeColor = '#ef4444';
+            glowStyle = 'drop-shadow(0 0 10px rgba(239,68,68,0.65))';
+          } else if (clamped >= 50) {
+            strokeColor = '#f97316';
+            glowStyle = 'drop-shadow(0 0 9px rgba(249,115,22,0.6))';
+          } else if (clamped >= 30) {
+            strokeColor = '#38bdf8';
+            glowStyle = 'drop-shadow(0 0 9px rgba(56,189,248,0.6))';
+          }
+        }
+
+        el.speedArc.setAttribute('stroke', strokeColor);
+        el.speedArc.style.filter = glowStyle;
+      }
+
+      /** 高速道ON / OFF 切替（localStorage保存付き） */
+      function applyHighwayMode(enabled, { save = true, notify = false } = {}) {
+        state.highwayMode = enabled;
+        if (save) {
+          try {
+            localStorage.setItem(STORAGE_KEY_HIGHWAY_MODE, enabled ? 'true' : 'false');
+          } catch (e) {}
+        }
+
+        if (el.btnHighwayMode && el.btnHighwayLabel && el.highwayDot) {
+          if (enabled) {
+            el.btnHighwayMode.className = 'px-2.5 py-1 rounded-xl text-[11px] sm:text-xs font-bold bg-emerald-600/25 text-emerald-300 border border-emerald-500/60 hover:bg-emerald-600/35 active:scale-95 transition flex items-center gap-1';
+            el.highwayDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399]';
+            el.btnHighwayLabel.textContent = '高速道 ON';
+          } else {
+            el.btnHighwayMode.className = 'px-2.5 py-1 rounded-xl text-[11px] sm:text-xs font-bold bg-slate-800/90 text-slate-300 border border-slate-700 hover:bg-slate-700 active:scale-95 transition flex items-center gap-1';
+            el.highwayDot.className = 'w-2 h-2 rounded-full bg-slate-400';
+            el.btnHighwayLabel.textContent = '高速道 OFF';
+          }
+        }
+
+        // 現在の速度に対してバー色を即時再反映
+        updateSpeedUI(state.currentSpeedKmh);
+
+        if (notify) {
+          showToast(
+            enabled ? '高速道モード ON（70/90/120km/h基準）' : '高速道モード OFF（一般道 30/50/70km/h基準）',
+            'info'
+          );
         }
       }
 
-      /** 標高表示を更新（国土地理院優先 / GPSフォールバック） */
-      function updateAltitudeUI() {
-        el.gpsAltRaw.textContent = state.latestGpsAlt !== null
-          ? `${Math.round(state.latestGpsAlt)} m`
-          : '-- m';
-        el.gpsAltAcc.textContent = state.latestGpsAltAcc !== null
-          ? `±${Math.round(state.latestGpsAltAcc)} m`
-          : '±-- m';
-        el.gsiAltRaw.textContent = state.latestGsiAlt !== null
-          ? `${Math.round(state.latestGsiAlt)} m`
-          : '-- m';
+      // 前回の高速道モード設定をlocalStorageから復元
+      (function restoreHighwayMode() {
+        let initialHighway = false;
+        try {
+          if (localStorage.getItem(STORAGE_KEY_HIGHWAY_MODE) === 'true') initialHighway = true;
+        } catch (e) {}
+        applyHighwayMode(initialHighway, { save: false, notify: false });
+      })();
 
-        if (state.altMode === 'auto' && state.latestGsiAlt !== null) {
+      /** 標高UI（国土地理院優先またはGPS高度）を更新 */
+      function updateAltitudeUI() {
+        el.gpsAltRaw.textContent = state.latestGpsAlt !== null ? `${Math.round(state.latestGpsAlt)} m` : '-- m';
+        el.gpsAltAcc.textContent = state.latestGpsAltAcc !== null ? `±${Math.round(state.latestGpsAltAcc)} m` : '±-- m';
+        el.gsiAltRaw.textContent = state.latestGsiAlt !== null ? `${Math.round(state.latestGsiAlt)} m` : '-- m';
+
+        const useGsi = state.altMode === 'auto' && state.latestGsiAlt !== null;
+        if (useGsi) {
           el.altitudeValue.textContent = Math.round(state.latestGsiAlt);
-          el.altSourceBadge.textContent = state.mode === 'demo' ? 'デモ標高' : '国土地理院';
+          el.altSourceBadge.textContent = state.mode === 'demo' ? 'デモ標高' : '国土地理院API';
           el.altSourceBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
         } else if (state.latestGpsAlt !== null) {
           el.altitudeValue.textContent = Math.round(state.latestGpsAlt);
@@ -1239,15 +1304,15 @@
           el.altSourceBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30';
         } else {
           el.altitudeValue.textContent = '--';
-          el.altSourceBadge.textContent = 'GPS待機中';
+          el.altSourceBadge.textContent = state.mode === 'idle' ? 'GPS待機中' : '標高取得中';
           el.altSourceBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700';
         }
       }
 
-      /** 国土地理院 標高APIから正確な標高を取得（APIキー不要） */
-      async function fetchGsiElevation(lat, lon, force = false) {
+      /** 国土地理院 標高APIから正確な標高を取得（10秒 & 50m移動でスロットリング） */
+      async function fetchGsiElevation(lat, lon) {
         const now = Date.now();
-        if (!force && state.lastGsiTime > 0) {
+        if (state.lastGsiTime > 0) {
           const elapsed = now - state.lastGsiTime;
           const movedKm = (state.lastGsiLat !== null && state.lastGsiLon !== null)
             ? calcDistanceKm(state.lastGsiLat, state.lastGsiLon, lat, lon)
@@ -1264,15 +1329,12 @@
           const res = await fetch(url);
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = await res.json();
-          if (data && data.elevation !== undefined && data.elevation !== '-----') {
-            const val = parseFloat(data.elevation);
-            if (!Number.isNaN(val)) {
-              state.latestGsiAlt = val;
-              updateAltitudeUI();
-            }
+          if (data && data.elevation !== null && data.elevation !== '-----' && !Number.isNaN(Number(data.elevation))) {
+            state.latestGsiAlt = Number(data.elevation);
+            updateAltitudeUI();
           }
         } catch (err) {
-          console.warn('国土地理院 標高API取得エラー:', err);
+          console.warn('国土地理院 標高API取得失敗:', err);
           // 失敗時は再試行できるようキャッシュをリセット
           state.lastGsiTime = 0;
         }
@@ -1697,6 +1759,12 @@
       el.btnToggleMap.addEventListener('click', () => {
         applyMapVisibility(!state.mapVisible, { save: true, notify: true });
       });
+
+      if (el.btnHighwayMode) {
+        el.btnHighwayMode.addEventListener('click', () => {
+          applyHighwayMode(!state.highwayMode, { save: true, notify: true });
+        });
+      }
 
       el.btnCloseGuide.addEventListener('click', () => {
         el.guideBanner.classList.add('hidden');
